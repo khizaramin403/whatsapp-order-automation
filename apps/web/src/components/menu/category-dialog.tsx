@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useCreateCategory, useUpdateCategory } from "@/hooks/use-menu";
-import { getApiErrorMessage } from "@/lib/api";
+import { getApiErrorMessage, type MenuTranslationInput } from "@/lib/api";
 
 interface CategoryDialogProps {
   open: boolean;
@@ -62,12 +62,11 @@ function CategoryDialogInner({
       return;
     }
 
-    const translations: MenuTranslation[] = [
+    const translations: MenuTranslationInput[] = [
       {
         id: getCatTranslationId(category?.translations, "en"),
-        restaurant_id: category?.restaurant_id || "rest-01",
         entity_type: "category",
-        entity_id: category?.id || "temp",
+        entity_id: category?.id,
         language: "en",
         name: nameEn.trim(),
         description: null,
@@ -75,9 +74,8 @@ function CategoryDialogInner({
       },
       {
         id: getCatTranslationId(category?.translations, "ar"),
-        restaurant_id: category?.restaurant_id || "rest-01",
         entity_type: "category",
-        entity_id: category?.id || "temp",
+        entity_id: category?.id,
         language: "ar",
         name: nameAr.trim() || nameEn.trim(),
         description: null,
@@ -85,9 +83,8 @@ function CategoryDialogInner({
       },
       {
         id: getCatTranslationId(category?.translations, "ur-Latn"),
-        restaurant_id: category?.restaurant_id || "rest-01",
         entity_type: "category",
-        entity_id: category?.id || "temp",
+        entity_id: category?.id,
         language: "ur-Latn",
         name: nameUr.trim() || nameEn.trim(),
         description: null,
