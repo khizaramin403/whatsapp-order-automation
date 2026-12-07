@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import type { MenuItem, MenuCategory, MenuTranslation } from "@app/shared";
+import type { MenuItem, MenuCategory } from "@app/shared";
 import {
   getMenu,
   createMenuItem,
@@ -13,6 +13,7 @@ import {
   reorderCategory,
   deleteCategory,
   type MenuResponse,
+  type MenuTranslationInput,
 } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -33,8 +34,12 @@ export function useCreateMenuItem() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: Omit<MenuItem, "id" | "restaurant_id"> & { id?: string }) =>
-      createMenuItem(data),
+    mutationFn: (
+      data: Omit<MenuItem, "id" | "restaurant_id" | "translations"> & {
+        id?: string;
+        translations?: MenuTranslationInput[];
+      }
+    ) => createMenuItem(data),
     onSuccess: (newItem: MenuItem) => {
       queryClient.setQueryData<MenuResponse>(queryKeys.menu.all, (oldData) => {
         if (!oldData) return oldData;
@@ -60,7 +65,9 @@ export function useUpdateMenuItem() {
       data,
     }: {
       id: string;
-      data: Partial<MenuItem> & { translations?: MenuTranslation[] };
+      data: Omit<Partial<MenuItem>, "restaurant_id" | "translations"> & {
+        translations?: MenuTranslationInput[];
+      };
     }) => updateMenuItem(id, data),
     onSuccess: (updatedItem: MenuItem) => {
       queryClient.setQueryData<MenuResponse>(queryKeys.menu.all, (oldData) => {
@@ -161,7 +168,7 @@ export function useCreateCategory() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (data: { name: string; translations: MenuTranslation[] }) =>
+    mutationFn: (data: { name: string; translations: MenuTranslationInput[] }) =>
       createCategory(data),
     onSuccess: (newCat: MenuCategory) => {
       queryClient.setQueryData<MenuResponse>(queryKeys.menu.all, (oldData) => {
@@ -187,7 +194,7 @@ export function useUpdateCategory() {
       data,
     }: {
       id: string;
-      data: { name?: string; translations: MenuTranslation[] };
+      data: { name?: string; translations: MenuTranslationInput[] };
     }) => updateCategory(id, data),
     onSuccess: (updatedCat: MenuCategory) => {
       queryClient.setQueryData<MenuResponse>(queryKeys.menu.all, (oldData) => {
