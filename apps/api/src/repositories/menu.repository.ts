@@ -168,7 +168,7 @@ export class MenuRepository {
       }
 
       const updated = await tx.menuCategory.update({
-        where: { id: categoryId },
+        where: { id: categoryId, restaurant_id: restaurantId },
         data: {
           ...(input.sort_order !== undefined ? { sort_order: input.sort_order } : {}),
         },
@@ -271,7 +271,7 @@ export class MenuRepository {
       }
 
       await tx.menuCategory.delete({
-        where: { id: categoryId },
+        where: { id: categoryId, restaurant_id: restaurantId },
       });
 
       return { id: categoryId, success: true };
@@ -476,7 +476,7 @@ export class MenuRepository {
       }
 
       const updated = await tx.menuItem.update({
-        where: { id: itemId },
+        where: { id: itemId, restaurant_id: restaurantId },
         data: {
           ...(input.category_id ? { category_id: input.category_id } : {}),
           ...(input.price !== undefined ? { price: input.price } : {}),
@@ -541,7 +541,7 @@ export class MenuRepository {
     }
 
     return prisma.menuItem.update({
-      where: { id: itemId },
+      where: { id: itemId, restaurant_id: restaurantId },
       data: { is_available: isAvailable },
     });
   }
@@ -566,7 +566,7 @@ export class MenuRepository {
       });
 
       await tx.menuItem.delete({
-        where: { id: itemId },
+        where: { id: itemId, restaurant_id: restaurantId },
       });
 
       return { id: itemId, success: true };
