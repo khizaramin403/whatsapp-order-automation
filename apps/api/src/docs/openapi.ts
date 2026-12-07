@@ -304,7 +304,8 @@ export const openapiDocument = {
       get: {
         tags: ["Authentication"],
         summary: "Get Current User Profile & Hotel Info",
-        description: "Returns profile details and associated restaurant name for the logged-in user.",
+        description:
+          "Returns profile details and associated restaurant name for the logged-in user. Rate limit: 100 requests/min per user.",
         security: [{ BearerAuth: [] }],
         responses: {
           200: {
@@ -340,12 +341,14 @@ export const openapiDocument = {
             },
           },
           401: { $ref: "#/components/responses/UnauthorizedError" },
+          429: { $ref: "#/components/responses/RateLimitedError" },
         },
       },
       patch: {
         tags: ["Authentication"],
         summary: "Update Current User Language",
-        description: "Updates user's preferred language (en, ar, or ur-Latn).",
+        description:
+          "Updates user's preferred language (en, ar, or ur-Latn). Rate limit: 100 requests/min per user.",
         security: [{ BearerAuth: [] }],
         requestBody: {
           required: true,
@@ -357,6 +360,7 @@ export const openapiDocument = {
           200: { description: "Language preference updated" },
           400: { $ref: "#/components/responses/ValidationError" },
           401: { $ref: "#/components/responses/UnauthorizedError" },
+          429: { $ref: "#/components/responses/RateLimitedError" },
         },
       },
     },
