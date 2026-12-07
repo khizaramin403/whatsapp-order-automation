@@ -23,7 +23,7 @@ analyticsRouter.use(
   authenticate,
   tenant,
   dashboardLimiter,
-  requireRole(Role.owner, Role.super_admin)
+  requireRole(Role.owner)
 );
 
 analyticsRouter.get(
