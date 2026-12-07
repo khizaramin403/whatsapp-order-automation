@@ -10,7 +10,6 @@ import {
   OrderStatus as SharedOrderStatus,
   OrderType as SharedOrderType,
 } from "@app/shared";
-import { prisma } from "../config/prisma";
 import {
   orderRepository,
   OrderRepository,
@@ -195,8 +194,7 @@ export class OrderService {
       }
     } else if (
       user.role !== Role.owner &&
-      user.role !== Role.manager &&
-      user.role !== Role.super_admin
+      user.role !== Role.manager
     ) {
       throw AppError.forbidden("Insufficient permissions to transition order status");
     }
@@ -219,8 +217,7 @@ export class OrderService {
     // Only Owner and Manager are allowed to verify or reject payments
     if (
       user.role !== Role.owner &&
-      user.role !== Role.manager &&
-      user.role !== Role.super_admin
+      user.role !== Role.manager
     ) {
       throw AppError.forbidden("Only owner and manager can update payment status");
     }
@@ -256,84 +253,7 @@ export class OrderService {
       throw AppError.badRequest("Order must contain at least one item");
     }
 
-    // Verify restaurant exists and read delivery fee
-    const restaurant = await prisma.restaurant.findUnique({
-      where: { id: restaurantId },
-    });
-    if (!restaurant) {
-      throw AppError.notFound("Restaurant not found");
-    }
-
-    // Verify customer exists and belongs to restaurant
-    const customer = await prisma.customer.findFirst({
-      where: { id: input.customer_id, restaurant_id: restaurantId },
-    });
-    if (!customer) {
-      throw AppError.notFound("Customer not found for this restaurant");
-    }
-
-    // Lookup menu items and take snapshots
-    let subtotal = 0;
-    const itemSnapshots = [];
-
-    for (const itemInput of input.items) {
-      const menuItem = await prisma.menuItem.findFirst({
-        where: { id: itemInput.menu_item_id, restaurant_id: restaurantId },
-      });
-
-      if (!menuItem) {
-        throw AppError.notFound(`Menu item not found: ${itemInput.menu_item_id}`);
-      }
-
-      if (!menuItem.is_available) {
-        throw AppError.badRequest(`Menu item is currently unavailable: ${menuItem.id}`);
-      }
-
-      const translation = await prisma.menuTranslation.findFirst({
-        where: {
-          restaurant_id: restaurantId,
-          entity_type: "item",
-          entity_id: menuItem.id,
-          language: restaurant.default_language,
-        },
-      });
-
-      const resolvedName = translation?.name || "Item";
-      const itemPrice = menuItem.price;
-      subtotal += itemPrice * itemInput.qty;
-
-      itemSnapshots.push({
-        menu_item_id: menuItem.id,
-        name_snapshot: resolvedName,
-        price_snapshot: itemPrice,
-        qty: itemInput.qty,
-      });
-    }
-
-    const deliveryFee = input.type === OrderType.delivery ? restaurant.delivery_fee : 0;
-    const total = subtotal + deliveryFee;
-
-    // Default payment status based on payment method
-    const initialPaymentStatus =
-      input.payment_method === PaymentMethod.online
-        ? PaymentStatus.pending_check
-        : PaymentStatus.pending;
-
-    return this.orderRepo.createOrder(restaurantId, {
-      customer_id: customer.id,
-      number: "", // repo will compute atomic next sequence number
-      type: input.type,
-      status: OrderStatus.PENDING,
-      payment_method: input.payment_method,
-      payment_status: initialPaymentStatus,
-      subtotal,
-      delivery_fee: deliveryFee,
-      total,
-      address: input.type === OrderType.delivery ? input.address || customer.last_address : null,
-      scheduled_for: input.scheduled_for || null,
-      items: itemSnapshots,
-      note: input.note || "Order placed via bot",
-    });
+    return this.orderRepo.createOrderFromMenuItems(restaurantId, input);
   }
 }
 
