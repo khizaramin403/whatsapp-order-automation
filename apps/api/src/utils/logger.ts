@@ -3,6 +3,26 @@ import { env } from "../config";
 
 export const logger = pino({
   level: env.NODE_ENV === "production" ? "info" : "debug",
+  redact: {
+    paths: [
+      "req.headers.authorization",
+      "req.headers.cookie",
+      "res.headers['set-cookie']",
+      "req.body.password",
+      "req.body.passwordPlain",
+      "req.body.phone",
+      "*.password",
+      "*.password_hash",
+      "*.passwordPlain",
+      "*.accessToken",
+      "*.refreshToken",
+      "*.token",
+      "*.token_hash",
+      "*.access_token_enc",
+      "*.phone",
+    ],
+    censor: "[REDACTED]",
+  },
   transport:
     env.NODE_ENV === "development"
       ? {
