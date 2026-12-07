@@ -18,7 +18,7 @@ export class AnalyticsService {
   }
 
   private assertOwner(user: AccessTokenPayload): void {
-    if (user.role !== Role.owner && user.role !== Role.super_admin) {
+    if (user.role !== Role.owner) {
       throw AppError.forbidden("Only the hotel owner can view analytics");
     }
   }
