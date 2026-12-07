@@ -22,6 +22,7 @@ import type {
   GetOrdersParams,
   PaginatedResponse,
   MenuResponse,
+  MenuTranslationInput,
   LoginCredentials,
   LoginResult,
 } from "./types";
@@ -114,7 +115,7 @@ function normalizeMenuItem(raw: MenuItem): MenuItem {
   };
 }
 
-function sanitizeTranslations(translations: MenuTranslation[] = []) {
+function sanitizeTranslations(translations: MenuTranslationInput[] = []) {
   return translations
     .filter((t) => t.name && t.name.trim().length > 0)
     .map((t) => ({
@@ -405,7 +406,9 @@ export async function getMenu(): Promise<MenuResponse> {
  */
 export async function updateMenuItem(
   id: string,
-  data: Partial<MenuItem> & { translations?: MenuTranslation[] }
+  data: Omit<Partial<MenuItem>, "restaurant_id" | "translations"> & {
+    translations?: MenuTranslationInput[];
+  }
 ): Promise<MenuItem> {
   const payload: Record<string, unknown> = {};
   if (data.category_id !== undefined) payload.category_id = data.category_id;
@@ -428,7 +431,10 @@ export async function updateMenuItem(
  * Create a new menu item with category, price, image and translations.
  */
 export async function createMenuItem(
-  data: Omit<MenuItem, "id" | "restaurant_id"> & { id?: string }
+  data: Omit<MenuItem, "id" | "restaurant_id" | "translations"> & {
+    id?: string;
+    translations?: MenuTranslationInput[];
+  }
 ): Promise<MenuItem> {
   const payload = {
     category_id: data.category_id,
@@ -466,7 +472,7 @@ export async function deleteMenuItem(
  */
 export async function createCategory(data: {
   name: string;
-  translations: MenuTranslation[];
+  translations: MenuTranslationInput[];
 }): Promise<MenuCategory> {
   const res = await apiFetch<MenuCategory>("/menu/categories", {
     method: "POST",
@@ -482,7 +488,7 @@ export async function createCategory(data: {
  */
 export async function updateCategory(
   id: string,
-  data: { name?: string; translations: MenuTranslation[] }
+  data: { name?: string; translations: MenuTranslationInput[] }
 ): Promise<MenuCategory> {
   const res = await apiFetch<MenuCategory>(
     `/menu/categories/${encodeURIComponent(id)}`,
