@@ -23,7 +23,7 @@ export class MenuService {
   }
 
   private assertOwnerOrManager(user: AccessTokenPayload): void {
-    if (user.role !== Role.owner && user.role !== Role.manager && user.role !== Role.super_admin) {
+    if (user.role !== Role.owner && user.role !== Role.manager) {
       throw AppError.forbidden("Only owner and manager can access menu management");
     }
   }
