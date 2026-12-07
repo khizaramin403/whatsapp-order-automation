@@ -186,7 +186,7 @@ export class OrderRepository {
       }
 
       const updated = await tx.order.update({
-        where: { id: orderId },
+        where: { id: orderId, restaurant_id: restaurantId },
         data: { status },
         include: orderIncludes,
       });
@@ -223,7 +223,7 @@ export class OrderRepository {
       }
 
       const updated = await tx.order.update({
-        where: { id: orderId },
+        where: { id: orderId, restaurant_id: restaurantId },
         data: { payment_status: paymentStatus },
         include: orderIncludes,
       });
@@ -261,6 +261,127 @@ export class OrderRepository {
     }
 
     return String(nextNum);
+  }
+
+  /**
+   * Resolves menu snapshots, customer and hotel fee, then creates order, items and initial event atomically.
+   */
+  async createOrderFromMenuItems(
+    restaurantId: string,
+    input: {
+      customer_id: string;
+      type: OrderType;
+      payment_method: PaymentMethod;
+      items: Array<{ menu_item_id: string; qty: number }>;
+      address?: string | null;
+      scheduled_for?: Date | null;
+      note?: string | null;
+    }
+  ): Promise<OrderWithRelations> {
+    this.assertRestaurantId(restaurantId);
+
+    return prisma.$transaction(async (tx) => {
+      const restaurant = await tx.restaurant.findUnique({
+        where: { id: restaurantId },
+      });
+      if (!restaurant) {
+        throw AppError.notFound("Restaurant not found");
+      }
+
+      const customer = await tx.customer.findFirst({
+        where: { id: input.customer_id, restaurant_id: restaurantId },
+      });
+      if (!customer) {
+        throw AppError.notFound("Customer not found for this restaurant");
+      }
+
+      let subtotal = 0;
+      const itemSnapshots: OrderItemSnapshotData[] = [];
+
+      for (const itemInput of input.items) {
+        const menuItem = await tx.menuItem.findFirst({
+          where: { id: itemInput.menu_item_id, restaurant_id: restaurantId },
+        });
+
+        if (!menuItem) {
+          throw AppError.notFound(`Menu item not found: ${itemInput.menu_item_id}`);
+        }
+
+        if (!menuItem.is_available) {
+          throw AppError.badRequest(`Menu item is currently unavailable: ${menuItem.id}`);
+        }
+
+        const translation = await tx.menuTranslation.findFirst({
+          where: {
+            restaurant_id: restaurantId,
+            entity_type: "item",
+            entity_id: menuItem.id,
+            language: restaurant.default_language,
+          },
+        });
+
+        const resolvedName = translation?.name || "Item";
+        const itemPrice = menuItem.price;
+        subtotal += itemPrice * itemInput.qty;
+
+        itemSnapshots.push({
+          menu_item_id: menuItem.id,
+          name_snapshot: resolvedName,
+          price_snapshot: itemPrice,
+          qty: itemInput.qty,
+        });
+      }
+
+      const deliveryFee = input.type === OrderType.delivery ? restaurant.delivery_fee : 0;
+      const total = subtotal + deliveryFee;
+      const initialPaymentStatus =
+        input.payment_method === PaymentMethod.online
+          ? PaymentStatus.pending_check
+          : PaymentStatus.pending;
+
+      const orderNumber = await this.getNextOrderNumber(restaurantId, tx);
+
+      const createdOrder = await tx.order.create({
+        data: {
+          restaurant_id: restaurantId,
+          customer_id: customer.id,
+          number: orderNumber,
+          type: input.type,
+          status: OrderStatus.PENDING,
+          payment_method: input.payment_method,
+          payment_status: initialPaymentStatus,
+          subtotal,
+          delivery_fee: deliveryFee,
+          total,
+          address: input.type === OrderType.delivery ? input.address || customer.last_address : null,
+          scheduled_for: input.scheduled_for || null,
+          items: {
+            create: itemSnapshots.map((item) => ({
+              restaurant_id: restaurantId,
+              menu_item_id: item.menu_item_id,
+              name_snapshot: item.name_snapshot,
+              price_snapshot: item.price_snapshot,
+              qty: item.qty,
+            })),
+          },
+        },
+      });
+
+      await tx.orderEvent.create({
+        data: {
+          restaurant_id: restaurantId,
+          order_id: createdOrder.id,
+          status: OrderStatus.PENDING,
+          by_user_id: null,
+          note: input.note || "Order placed via bot",
+        },
+      });
+
+      return tx.order.findFirstOrThrow({
+        where: { id: createdOrder.id, restaurant_id: restaurantId },
+        include: orderIncludes,
+      });
+    });
   }
 
   /**
@@ -310,8 +431,8 @@ export class OrderRepository {
       });
 
       // Return fully populated order
-      const fullOrder = await tx.order.findUniqueOrThrow({
-        where: { id: createdOrder.id },
+      const fullOrder = await tx.order.findFirstOrThrow({
+        where: { id: createdOrder.id, restaurant_id: restaurantId },
         include: orderIncludes,
       });
 
