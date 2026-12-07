@@ -6,12 +6,18 @@ import { authenticate, tenant, requireRole } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { dashboardLimiter } from "../middleware/rateLimiter";
 
+const openHoursDaySchema = z.object({
+  open: z.string(),
+  close: z.string(),
+  closed: z.boolean().optional(),
+});
+
 export const updateSettingsSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").optional(),
   timezone: z.string().optional(),
   currency: z.string().optional(),
   default_language: z.enum(["en", "ar", "ur-Latn"]).optional(),
-  open_hours: z.any().optional(),
+  open_hours: z.record(z.string(), openHoursDaySchema).nullable().optional(),
   delivery_fee: z.number().int().nonnegative().optional(),
   minimum_order: z.number().int().nonnegative().optional(),
   delivery_area: z.string().nullable().optional(),
@@ -37,7 +43,7 @@ settingsRouter.use(
   authenticate,
   tenant,
   dashboardLimiter,
-  requireRole(Role.owner, Role.super_admin)
+  requireRole(Role.owner)
 );
 
 settingsRouter.get("/", settingsController.getSettings);
