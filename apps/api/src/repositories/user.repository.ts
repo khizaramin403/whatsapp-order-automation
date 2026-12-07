@@ -1,5 +1,5 @@
 import { prisma } from "../config/prisma";
-import { User, Prisma } from "@prisma/client";
+import { User } from "@prisma/client";
 
 export class UserRepository {
   async findByEmail(email: string): Promise<User | null> {
@@ -26,13 +26,6 @@ export class UserRepository {
     return prisma.user.update({
       where: { id },
       data: { language },
-    });
-  }
-
-  async update(id: string, data: Prisma.UserUpdateInput): Promise<User> {
-    return prisma.user.update({
-      where: { id },
-      data,
     });
   }
 }
