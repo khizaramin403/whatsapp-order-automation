@@ -28,7 +28,7 @@ export class TeamService {
   }
 
   private assertOwner(user: AccessTokenPayload): void {
-    if (user.role !== Role.owner && user.role !== Role.super_admin) {
+    if (user.role !== Role.owner) {
       throw AppError.forbidden("Only the hotel owner can manage team members");
     }
   }
@@ -77,7 +77,7 @@ export class TeamService {
     }
 
     // Check email uniqueness
-    const existingEmail = await this.teamRepo.findByEmail(input.email);
+    const existingEmail = await this.teamRepo.findByEmail(restaurantId, input.email);
     if (existingEmail) {
       throw AppError.badRequest("A user with this email address already exists");
     }
@@ -116,7 +116,7 @@ export class TeamService {
     }
 
     if (input.email) {
-      const existing = await this.teamRepo.findByEmail(input.email);
+      const existing = await this.teamRepo.findByEmail(restaurantId, input.email);
       if (existing && existing.id !== targetUserId) {
         throw AppError.badRequest("Email already in use by another user");
       }
