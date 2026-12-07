@@ -100,7 +100,9 @@ export class TeamRepository {
     });
   }
 
-  async findByEmail(email: string) {
+  async findByEmail(restaurantId: string, email: string) {
+    this.assertRestaurantId(restaurantId);
+
     return prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
     });
@@ -145,7 +147,7 @@ export class TeamRepository {
     }
 
     return prisma.user.update({
-      where: { id: userId },
+      where: { id: userId, restaurant_id: restaurantId },
       data: {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.email !== undefined ? { email: input.email.toLowerCase().trim() } : {}),
@@ -179,7 +181,7 @@ export class TeamRepository {
     }
 
     return prisma.user.update({
-      where: { id: userId },
+      where: { id: userId, restaurant_id: restaurantId },
       data: { is_active: false },
       select: {
         id: true,
