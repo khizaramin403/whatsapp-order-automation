@@ -77,7 +77,7 @@ menuRouter.use(
   authenticate,
   tenant,
   dashboardLimiter,
-  requireRole(Role.owner, Role.manager, Role.super_admin)
+  requireRole(Role.owner, Role.manager)
 );
 
 // Categories
