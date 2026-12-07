@@ -37,6 +37,14 @@ export interface MenuResponse {
   items: MenuItem[];
 }
 
+export type MenuTranslationInput = Omit<
+  MenuTranslation,
+  "id" | "restaurant_id" | "entity_id"
+> & {
+  id?: string;
+  entity_id?: string;
+};
+
 export interface LoginCredentials {
   email: string;
   password: string;
