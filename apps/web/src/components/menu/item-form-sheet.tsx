@@ -34,7 +34,7 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCreateMenuItem, useUpdateMenuItem } from "@/hooks/use-menu";
-import { getApiErrorMessage } from "@/lib/api";
+import { getApiErrorMessage, type MenuTranslationInput } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -189,12 +189,11 @@ function ItemFormContent({
         .map((s) => s.trim())
         .filter(Boolean);
 
-    const translations: MenuTranslation[] = [
+    const translations: MenuTranslationInput[] = [
       {
         id: getTranslationId(item?.translations, "en"),
-        restaurant_id: item?.restaurant_id || "rest-01",
         entity_type: "item",
-        entity_id: item?.id || "temp",
+        entity_id: item?.id,
         language: "en",
         name: data.en.name.trim(),
         description: data.en.description.trim() || null,
@@ -202,9 +201,8 @@ function ItemFormContent({
       },
       {
         id: getTranslationId(item?.translations, "ar"),
-        restaurant_id: item?.restaurant_id || "rest-01",
         entity_type: "item",
-        entity_id: item?.id || "temp",
+        entity_id: item?.id,
         language: "ar",
         name: data.ar.name.trim() || data.en.name.trim(), // fallback to English if blank
         description: data.ar.description.trim() || data.en.description.trim() || null,
@@ -212,9 +210,8 @@ function ItemFormContent({
       },
       {
         id: getTranslationId(item?.translations, "ur-Latn"),
-        restaurant_id: item?.restaurant_id || "rest-01",
         entity_type: "item",
-        entity_id: item?.id || "temp",
+        entity_id: item?.id,
         language: "ur-Latn",
         name: data.ur.name.trim() || data.en.name.trim(), // fallback to English if blank
         description: data.ur.description.trim() || data.en.description.trim() || null,
