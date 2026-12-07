@@ -39,13 +39,22 @@ export const E164PhoneSchema = z
   .string()
   .regex(/^\+[1-9]\d{6,14}$/, "Phone number must be in E.164 format (+923001234567)");
 
+// Open hours per weekday
+export const OpenHoursDaySchema = z.object({
+  open: z.string(),
+  close: z.string(),
+  closed: z.boolean().optional(),
+});
+
+export const OpenHoursSchema = z.record(z.string(), OpenHoursDaySchema);
+
 export const RestaurantSchema = z.object({
   id: z.string(),
   name: z.string().min(1),
   timezone: z.string().default("Asia/Karachi"),
   currency: z.string().default("PKR"),
   default_language: SupportedLanguageSchema.default("en"),
-  open_hours: z.record(z.any()).nullish(),
+  open_hours: OpenHoursSchema.nullish(),
   delivery_fee: z.number().int().nonnegative().default(0), // Minor units
   is_active: z.boolean().default(true),
   created_at: z.union([z.date(), z.string()]).optional(),
