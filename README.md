@@ -102,3 +102,20 @@ Development accounts created by the seed script (`pnpm --filter @app/api prisma:
 - `pnpm test` — Run automated test suite
 - `pnpm db:up` — Start Docker Postgres and Redis in background
 - `pnpm db:down` — Stop Docker Postgres and Redis
+- `pnpm --filter @app/api worker` — Start the BullMQ inbound/outbound WhatsApp worker
+- `pnpm --filter @app/api whatsapp:connect` — Encrypt and store WhatsApp Cloud API credentials in `restaurant_whatsapp`
+- `pnpm --filter @app/api whatsapp:simulate` — Send a signed simulated webhook event to the local API
+
+---
+
+## Connecting WhatsApp Cloud API (Demo Hotel)
+
+1. Generate a 32-byte encryption key and set `WA_TOKEN_ENC_KEY` in `apps/api/.env`:
+   ```powershell
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+2. Set `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID`, and `WA_ACCESS_TOKEN` in `apps/api/.env` (or pass them in the shell environment), then run:
+   ```powershell
+   pnpm --filter @app/api whatsapp:connect
+   ```
+   The script encrypts `WA_ACCESS_TOKEN` with AES-256-GCM and stores it in `restaurant_whatsapp.access_token_enc` for the seeded demo hotel (override target hotel with `WA_RESTAURANT_ID` if needed). Re-run the same command anytime to rotate an expired or revoked token.

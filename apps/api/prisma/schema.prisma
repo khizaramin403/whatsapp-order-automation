@@ -202,14 +202,15 @@ model MenuTranslation {
 }
 
 model Customer {
-  id            String   @id @default(uuid())
-  restaurant_id String
-  phone         String   // E.164 format (+923001234567)
-  name          String
-  language      String   @default("en")
-  last_address  String?
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  id              String    @id @default(uuid())
+  restaurant_id   String
+  phone           String    // E.164 format (+923001234567)
+  name            String
+  language        String    @default("en")
+  last_address    String?
+  last_inbound_at DateTime?
+  created_at      DateTime  @default(now())
+  updated_at      DateTime  @updatedAt
 
   restaurant    Restaurant     @relation(fields: [restaurant_id], references: [id], onDelete: Cascade)
   conversations Conversation[]

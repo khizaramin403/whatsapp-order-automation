@@ -41,12 +41,18 @@ export default async function globalSetup() {
         apiDir,
         "prisma/migrations/20261124105900_complete_phase3_schema/migration.sql"
       );
+      const m3Path = path.resolve(
+        apiDir,
+        "prisma/migrations/20261211173121_add_customer_last_inbound_at/migration.sql"
+      );
 
       const m1Sql = fs.readFileSync(m1Path, "utf-8");
       const m2Sql = fs.readFileSync(m2Path, "utf-8");
+      const m3Sql = fs.readFileSync(m3Path, "utf-8");
 
       await testClient.query(m1Sql);
       await testClient.query(m2Sql);
+      await testClient.query(m3Sql);
 
       console.log(`[Test Setup] Migrations applied. Seeding base demo data into ${testDbName}...`);
       execSync("pnpm exec tsx prisma/seed.ts", {
@@ -59,6 +65,21 @@ export default async function globalSetup() {
         stdio: "ignore",
       });
       console.log(`[Test Setup] Test database initialized and ready.`);
+    } else {
+      // Ensure incremental migrations are applied to an existing test database
+      const colCheck = await testClient.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'customers' AND column_name = 'last_inbound_at'"
+      );
+      if (colCheck.rowCount === 0) {
+        const apiDir = path.resolve(__dirname, "../..");
+        const m3Path = path.resolve(
+          apiDir,
+          "prisma/migrations/20261211173121_add_customer_last_inbound_at/migration.sql"
+        );
+        const m3Sql = fs.readFileSync(m3Path, "utf-8");
+        await testClient.query(m3Sql);
+        console.log(`[Test Setup] Applied incremental migration for customers.last_inbound_at.`);
+      }
     }
 
     // 3. Ensure Multi-tenant fixtures for Hotel A & Hotel B exist

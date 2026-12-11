@@ -1,10 +1,12 @@
 import { closePrisma, closeRedis } from "./config";
 import { createWhatsappWorker } from "./queues/whatsapp.worker";
+import { createWhatsappOutboundWorker } from "./queues/whatsappOutbound.worker";
 import { logger } from "./utils/logger";
 
-const handle = createWhatsappWorker(10);
+const inboundHandle = createWhatsappWorker(10);
+const outboundHandle = createWhatsappOutboundWorker();
 
-logger.info("WhatsApp BullMQ worker process started");
+logger.info("WhatsApp BullMQ workers started (inbound + outbound)");
 
 let shuttingDown = false;
 
@@ -21,7 +23,7 @@ const shutdown = async (signal: string) => {
   forceTimer.unref();
 
   try {
-    await handle.close();
+    await Promise.all([inboundHandle.close(), outboundHandle.close()]);
     await closePrisma();
     await closeRedis();
     logger.info("Worker connections closed cleanly. Exiting.");

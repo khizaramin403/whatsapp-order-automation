@@ -27,6 +27,28 @@ export interface CreateInboundMessageResult {
   message: Message | null;
 }
 
+export interface CreateOutboundMessageInput {
+  restaurantId: string;
+  customerId: string;
+  waMessageId: string;
+  type: string;
+  body: string | null;
+}
+
+export interface WhatsappCredentialsRecord {
+  restaurant_id: string;
+  phone_number_id: string;
+  waba_id: string;
+  access_token_enc: string;
+}
+
+export interface CustomerOutboundRecord {
+  id: string;
+  restaurant_id: string;
+  phone: string;
+  last_inbound_at: Date | null;
+}
+
 export class WhatsappRepository {
   private assertRestaurantId(restaurantId: string): void {
     if (!restaurantId || typeof restaurantId !== "string" || restaurantId.trim() === "") {
@@ -59,11 +81,67 @@ export class WhatsappRepository {
     });
   }
 
+  async findWhatsappCredentialsByRestaurantId(
+    restaurantId: string
+  ): Promise<WhatsappCredentialsRecord | null> {
+    this.assertRestaurantId(restaurantId);
+
+    return prisma.restaurantWhatsapp.findUnique({
+      where: { restaurant_id: restaurantId },
+      select: {
+        restaurant_id: true,
+        phone_number_id: true,
+        waba_id: true,
+        access_token_enc: true,
+      },
+    });
+  }
+
+  async upsertWhatsappConnection(input: {
+    restaurantId: string;
+    phoneNumberId: string;
+    wabaId: string;
+    accessTokenEnc: string;
+  }) {
+    this.assertRestaurantId(input.restaurantId);
+
+    const restaurant = await prisma.restaurant.findUnique({
+      where: { id: input.restaurantId },
+      select: { id: true },
+    });
+    if (!restaurant) {
+      throw AppError.notFound(`Restaurant not found: ${input.restaurantId}`);
+    }
+
+    return prisma.restaurantWhatsapp.upsert({
+      where: { restaurant_id: input.restaurantId },
+      create: {
+        restaurant_id: input.restaurantId,
+        phone_number_id: input.phoneNumberId,
+        waba_id: input.wabaId,
+        access_token_enc: input.accessTokenEnc,
+      },
+      update: {
+        phone_number_id: input.phoneNumberId,
+        waba_id: input.wabaId,
+        access_token_enc: input.accessTokenEnc,
+      },
+      select: {
+        id: true,
+        restaurant_id: true,
+        phone_number_id: true,
+        waba_id: true,
+        updated_at: true,
+      },
+    });
+  }
+
   async upsertCustomerByPhone(
     restaurantId: string,
     phone: string,
     name: string | null,
-    defaultLanguage = "en"
+    defaultLanguage = "en",
+    inboundAt: Date = new Date()
   ): Promise<Customer> {
     this.assertRestaurantId(restaurantId);
 
@@ -81,8 +159,32 @@ export class WhatsappRepository {
         phone,
         name: displayName,
         language: defaultLanguage || "en",
+        last_inbound_at: inboundAt,
       },
-      update: name && name.trim().length > 0 ? { name: name.trim() } : {},
+      update: {
+        ...(name && name.trim().length > 0 ? { name: name.trim() } : {}),
+        last_inbound_at: inboundAt,
+      },
+    });
+  }
+
+  async findCustomerForOutbound(
+    restaurantId: string,
+    customerId: string
+  ): Promise<CustomerOutboundRecord | null> {
+    this.assertRestaurantId(restaurantId);
+
+    return prisma.customer.findFirst({
+      where: {
+        id: customerId,
+        restaurant_id: restaurantId,
+      },
+      select: {
+        id: true,
+        restaurant_id: true,
+        phone: true,
+        last_inbound_at: true,
+      },
     });
   }
 
@@ -110,6 +212,21 @@ export class WhatsappRepository {
       }
       throw error;
     }
+  }
+
+  async createOutboundMessage(input: CreateOutboundMessageInput): Promise<Message> {
+    this.assertRestaurantId(input.restaurantId);
+
+    return prisma.message.create({
+      data: {
+        restaurant_id: input.restaurantId,
+        customer_id: input.customerId,
+        wa_message_id: input.waMessageId,
+        direction: "outbound",
+        type: input.type,
+        body: input.body,
+      },
+    });
   }
 }
 

@@ -3,6 +3,21 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
+const DEV_WA_TOKEN_ENC_KEY =
+  "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+function isValid32ByteKey(value: string): boolean {
+  const trimmed = value.trim();
+  if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+    return Buffer.from(trimmed, "hex").length === 32;
+  }
+  if (trimmed.length >= 43) {
+    const decoded = Buffer.from(trimmed, "base64");
+    return decoded.length === 32;
+  }
+  return false;
+}
+
 const envSchema = z
   .object({
     PORT: z.coerce.number().default(4000),
@@ -29,6 +44,18 @@ const envSchema = z
       .string()
       .url("WA_GRAPH_BASE_URL must be a valid URL")
       .default("https://graph.facebook.com"),
+    WA_TOKEN_ENC_KEY: z
+      .string()
+      .refine(
+        isValid32ByteKey,
+        "WA_TOKEN_ENC_KEY must be a 32-byte key (64 hex characters or 32-byte base64)"
+      )
+      .default(DEV_WA_TOKEN_ENC_KEY),
+    WA_OUTBOUND_RATE_MAX: z.coerce.number().int().positive().default(20),
+    WA_OUTBOUND_RATE_DURATION_MS: z.coerce.number().int().positive().default(1000),
+    WA_PHONE_NUMBER_ID: z.string().optional(),
+    WA_BUSINESS_ACCOUNT_ID: z.string().optional(),
+    WA_ACCESS_TOKEN: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {
@@ -69,6 +96,15 @@ const envSchema = z
           message:
             "In production, WA_VERIFY_TOKEN must be configured and cannot use a development default",
           path: ["WA_VERIFY_TOKEN"],
+        });
+      }
+
+      if (!data.WA_TOKEN_ENC_KEY || data.WA_TOKEN_ENC_KEY === DEV_WA_TOKEN_ENC_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "In production, WA_TOKEN_ENC_KEY must be configured and cannot use the development default key",
+          path: ["WA_TOKEN_ENC_KEY"],
         });
       }
     }

@@ -1,6 +1,7 @@
 import app from "./app";
 import { env, closePrisma, closeRedis } from "./config";
 import { closeWhatsappQueue } from "./queues/whatsapp.queue";
+import { closeWhatsappOutboundQueue } from "./queues/whatsappOutbound.queue";
 import { logger } from "./utils/logger";
 
 const server = app.listen(env.PORT, () => {
@@ -15,6 +16,7 @@ const shutdown = async (signal: string) => {
   server.close(async () => {
     logger.info("HTTP server closed.");
     await closeWhatsappQueue();
+    await closeWhatsappOutboundQueue();
     await closePrisma();
     await closeRedis();
     logger.info("All connections closed. Exiting process.");
