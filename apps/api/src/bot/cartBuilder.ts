@@ -179,8 +179,8 @@ export function buildCartEditListAction(
 ): BotOutboundAction {
   const itemMap = new Map(menuItems.map((m) => [m.id, m]));
 
-  // Reserve 3 rows in options: Clear cart, Back to cart, Cancel
-  const maxItemsInList = WHATSAPP_LIMITS.LIST_ROWS_MAX_TOTAL - 3;
+  // Reserve 4 rows in options: Clear cart, Back to cart, Cancel, Talk to agent
+  const maxItemsInList = WHATSAPP_LIMITS.LIST_ROWS_MAX_TOTAL - 4;
   const itemRows: ListRowOption[] = [];
 
   for (const entry of cart.items.slice(0, maxItemsInList)) {
@@ -248,6 +248,17 @@ export function buildCartEditListAction(
             ),
             description: truncateWhatsappText(
               t(language, "actions.cancelDesc"),
+              WHATSAPP_LIMITS.LIST_ROW_DESCRIPTION_MAX_CHARS
+            ),
+          },
+          {
+            id: BOT_COMMAND_IDS.CMD_AGENT,
+            title: truncateWhatsappText(
+              t(language, "actions.talkToAgent"),
+              WHATSAPP_LIMITS.LIST_ROW_TITLE_MAX_CHARS
+            ),
+            description: truncateWhatsappText(
+              t(language, "actions.talkToAgentDesc"),
               WHATSAPP_LIMITS.LIST_ROW_DESCRIPTION_MAX_CHARS
             ),
           },
