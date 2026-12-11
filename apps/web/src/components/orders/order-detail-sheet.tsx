@@ -23,7 +23,7 @@ import {
   useUpdateOrderStatus,
   useUpdatePaymentStatus,
 } from "@/hooks/use-orders";
-import { getApiErrorMessage } from "@/lib/api";
+import { fetchOrderPaymentProof, getApiErrorMessage } from "@/lib/api";
 import {
   Sheet,
   SheetContent,
@@ -154,6 +154,49 @@ export function OrderDetailSheet() {
 
   // Has payment proof screenshot
   const paymentProof = order?.payment_proofs?.[0];
+  const [proofPreview, setProofPreview] = React.useState<{
+    orderId: string;
+    blobUrl: string;
+    contentType: string;
+  } | null>(null);
+
+  React.useEffect(() => {
+    let active = true;
+    let objectUrl: string | null = null;
+
+    if (!order?.id || !paymentProof) {
+      return;
+    }
+
+    const currentOrderId = order.id;
+
+    fetchOrderPaymentProof(currentOrderId)
+      .then((res) => {
+        if (!active) {
+          URL.revokeObjectURL(res.blobUrl);
+          return;
+        }
+        objectUrl = res.blobUrl;
+        setProofPreview({ orderId: currentOrderId, ...res });
+      })
+      .catch(() => {
+        if (active) {
+          setProofPreview(null);
+        }
+      });
+
+    return () => {
+      active = false;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+  }, [order?.id, paymentProof]);
+
+  const activeProofPreview =
+    order?.id && paymentProof && proofPreview?.orderId === order.id
+      ? proofPreview
+      : null;
 
   // Detect mobile view to switch between bottom sheet (<640px) and 480px side sheet
   const isMobile = React.useSyncExternalStore(
@@ -428,14 +471,25 @@ export function OrderDetailSheet() {
                         {/* Clickable thumbnail */}
                         <div
                           onClick={() => setScreenshotModalOpen(true)}
-                          className="relative h-28 w-full rounded-[6px] border border-[#D5DAE0] overflow-hidden bg-white cursor-pointer hover:border-[#C7A667] transition-colors"
+                          className="relative h-28 w-full rounded-[6px] border border-[#D5DAE0] overflow-hidden bg-white cursor-pointer hover:border-[#C7A667] transition-colors flex items-center justify-center"
                         >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={paymentProof.storage_key}
-                            alt="Payment receipt proof"
-                            className="w-full h-full object-cover"
-                          />
+                          {activeProofPreview?.blobUrl ? (
+                            activeProofPreview.contentType === "application/pdf" ? (
+                              <span className="text-xs font-medium text-[#4A5865] inline-flex items-center gap-1.5">
+                                <ImageIcon className="h-4 w-4 text-[#7D6228]" />
+                                {tDetail("viewScreenshot")}
+                              </span>
+                            ) : (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={activeProofPreview.blobUrl}
+                                alt="Payment receipt proof"
+                                className="w-full h-full object-cover"
+                              />
+                            )
+                          ) : (
+                            <Skeleton className="h-full w-full" />
+                          )}
                         </div>
 
                         {/* Action Buttons for Online Payment Proof */}
@@ -613,11 +667,12 @@ export function OrderDetailSheet() {
       </Sheet>
 
       {/* Dynamic Screenshot Viewer Dialog */}
-      {paymentProof && (
+      {paymentProof && activeProofPreview?.blobUrl && (
         <ScreenshotViewer
           isOpen={screenshotModalOpen}
           onClose={() => setScreenshotModalOpen(false)}
-          imageUrl={paymentProof.storage_key}
+          imageUrl={activeProofPreview.blobUrl}
+          contentType={activeProofPreview.contentType}
           orderNumber={order?.number || ""}
         />
       )}

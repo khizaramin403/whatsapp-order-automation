@@ -18,6 +18,7 @@ export interface BotCustomerRecord {
   restaurant_id: string;
   phone: string;
   language: string;
+  last_address: string | null;
   last_inbound_at: Date | null;
 }
 
@@ -54,7 +55,26 @@ export class BotRepository {
         restaurant_id: true,
         phone: true,
         language: true,
+        last_address: true,
         last_inbound_at: true,
+      },
+    });
+  }
+
+  async updateCustomerLastAddress(
+    restaurantId: string,
+    customerId: string,
+    address: string
+  ): Promise<void> {
+    this.assertRestaurantId(restaurantId);
+
+    await prisma.customer.updateMany({
+      where: {
+        id: customerId,
+        restaurant_id: restaurantId,
+      },
+      data: {
+        last_address: address,
       },
     });
   }
@@ -174,7 +194,11 @@ export class BotRepository {
         name: true,
         currency: true,
         default_language: true,
+        delivery_fee: true,
+        minimum_order: true,
+        delivery_area: true,
         payment_account: true,
+        payment_instructions: true,
         bot_welcome_en: true,
         bot_welcome_ar: true,
         bot_welcome_ur: true,

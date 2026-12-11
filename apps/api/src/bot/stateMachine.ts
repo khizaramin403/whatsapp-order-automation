@@ -9,7 +9,21 @@ import {
   removeItemFromCart,
   tryAddEntriesToCart,
 } from "./cartBuilder";
-import { BOT_LIMITS } from "./constants";
+import {
+  buildAskDeliveryAddressAction,
+  buildAskDineInTableAction,
+  buildCodConfirmSummaryAction,
+  buildOnlineInstructionsAction,
+  buildOrderTypePromptAction,
+  buildPaymentMethodPromptAction,
+  buildReuseAddressPromptAction,
+  computeCheckoutTotals,
+} from "./checkoutBuilder";
+import {
+  ALLOWED_PROOF_MIME_TYPES,
+  BOT_LIMITS,
+  normalizeProofMimeType,
+} from "./constants";
 import {
   BotLanguage,
   getHotelBotOverrideText,
@@ -38,7 +52,13 @@ import {
   ConversationContext,
 } from "./types";
 
-const SUPPORTED_INBOUND_TYPES = new Set(["text", "interactive", "image", "location"]);
+const SUPPORTED_INBOUND_TYPES = new Set([
+  "text",
+  "interactive",
+  "image",
+  "location",
+  "document",
+]);
 
 function parseContext(raw: unknown): ConversationContext {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
@@ -104,6 +124,96 @@ function parseLanguageChoice(
   return null;
 }
 
+function parseOrderTypeText(text: string | null | undefined): "delivery" | "dine_in" | null {
+  const norm = normalizeBotInput(text);
+  if (!norm) return null;
+  if (
+    norm === "delivery" ||
+    norm === "home delivery" ||
+    norm === "deliver" ||
+    norm === "توصيل" ||
+    norm === "دليفري"
+  ) {
+    return "delivery";
+  }
+  if (
+    norm === "dine in" ||
+    norm === "dinein" ||
+    norm === "dine" ||
+    norm === "table" ||
+    norm === "داخل المطعم" ||
+    norm === "محلي" ||
+    norm === "مطعم"
+  ) {
+    return "dine_in";
+  }
+  return null;
+}
+
+function parsePaymentMethodText(text: string | null | undefined): "cod" | "online" | null {
+  const norm = normalizeBotInput(text);
+  if (!norm) return null;
+  if (
+    norm === "cod" ||
+    norm === "cash" ||
+    norm === "cash on delivery" ||
+    norm === "الدفع عند الاستلام" ||
+    norm === "كاش" ||
+    norm === "نقد" ||
+    norm === "نقدا"
+  ) {
+    return "cod";
+  }
+  if (
+    norm === "online" ||
+    norm === "online payment" ||
+    norm === "bank" ||
+    norm === "transfer" ||
+    norm === "دفع الكتروني" ||
+    norm === "تحويل" ||
+    norm === "اونلاين"
+  ) {
+    return "online";
+  }
+  return null;
+}
+
+function isFinalConfirmText(text: string | null | undefined): boolean {
+  const norm = normalizeBotInput(text);
+  return new Set([
+    "confirm",
+    "place order",
+    "yes",
+    "ok",
+    "haan",
+    "ji",
+    "order bhejen",
+    "نعم",
+    "تاكيد",
+    "تاكيد الطلب",
+    "موافق",
+  ]).has(norm);
+}
+
+function isSkipText(text: string | null | undefined): boolean {
+  const norm = normalizeBotInput(text);
+  return new Set(["skip", "skip karen", "تخطي", "لا", "none"]).has(norm);
+}
+
+function formatLocationAddress(location: NonNullable<BotTurnInput["inbound"]["location"]>): string {
+  const coords = `(${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)})`;
+  const parts = [location.name, location.address]
+    .map((v) => v?.trim())
+    .filter((v): v is string => Boolean(v && v.length > 0));
+  return parts.length > 0 ? `${parts.join(", ")} ${coords}` : `Location pin ${coords}`;
+}
+
+function buildDineInNote(tableNote: string | null | undefined): string | null {
+  return tableNote && tableNote.trim().length > 0
+    ? `Dine-in table: ${tableNote.trim()}`
+    : null;
+}
+
 function repeatLastQuestionActions(
   state: BotState,
   context: ConversationContext,
@@ -115,6 +225,60 @@ function repeatLastQuestionActions(
   }
 
   const cart = parseCart(input.conversation?.cart_json);
+
+  if (state === "ORDER_TYPE") {
+    return [buildOrderTypePromptAction(language)];
+  }
+
+  if (state === "ADDRESS") {
+    const subtotal = calculateCartSubtotal(cart, input.menu.items);
+    if (context.orderType === "dine_in") {
+      return [buildAskDineInTableAction(subtotal, input.hotel.currency, language)];
+    }
+    if (context.addressView === "reuse_prompt" && input.customer.last_address) {
+      return [
+        buildReuseAddressPromptAction(
+          input.customer.last_address,
+          input.hotel,
+          subtotal,
+          language
+        ),
+      ];
+    }
+    return [buildAskDeliveryAddressAction(input.hotel, subtotal, language)];
+  }
+
+  if (state === "PAYMENT_METHOD") {
+    if (context.paymentView === "cod_confirm") {
+      return [
+        buildCodConfirmSummaryAction(cart, input.menu.items, input.hotel, context, language),
+      ];
+    }
+    return [
+      buildPaymentMethodPromptAction(
+        cart,
+        input.menu.items,
+        input.hotel,
+        context.orderType ?? "delivery",
+        language
+      ),
+    ];
+  }
+
+  if (state === "AWAITING_SCREENSHOT") {
+    return [{ type: "send_text", body: t(language, "payment.awaitingScreenshotReminder") }];
+  }
+
+  if (state === "CONFIRMED") {
+    return [
+      {
+        type: "send_text",
+        body: t(language, "order.confirmedHelp", {
+          orderNumber: context.lastOrderNumber ?? "",
+        }),
+      },
+    ];
+  }
 
   if (state === "CART") {
     if (context.cartView === "awaiting_qty" && context.pendingItemId) {
@@ -328,7 +492,6 @@ function handleFreeTextOrderTurn(params: {
     };
   }
 
-  // No match
   if (currentState === "MENU" && context.menuView !== "items") {
     return {
       markReadWaMessageId: input.inbound.waMessageId,
@@ -361,12 +524,62 @@ function handleFreeTextOrderTurn(params: {
   };
 }
 
+function proceedFromCartConfirm(input: BotTurnInput, activeLanguage: BotLanguage): BotStepResult {
+  const cart = parseCart(input.conversation?.cart_json);
+  if (cart.items.length === 0) {
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "MENU",
+      nextContext: { languageSelected: true, menuView: "categories" },
+      nextCart: null,
+      outboundActions: [
+        { type: "send_text", body: t(activeLanguage, "cart.empty") },
+        buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+      ],
+    };
+  }
+
+  const subtotal = calculateCartSubtotal(cart, input.menu.items);
+  const minimumOrder = input.hotel.minimum_order ?? 0;
+
+  if (minimumOrder > 0 && subtotal < minimumOrder) {
+    const remaining = minimumOrder - subtotal;
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "CART",
+      nextContext: { languageSelected: true, cartView: "summary" },
+      nextCart: cart,
+      outboundActions: [
+        {
+          type: "send_text",
+          body: t(activeLanguage, "cart.minimumNotReached", {
+            minimumOrder: formatMoney(minimumOrder, input.hotel.currency),
+            subtotal: formatMoney(subtotal, input.hotel.currency),
+            remaining: formatMoney(remaining, input.hotel.currency),
+          }),
+        },
+        buildCartSummaryAction(cart, input.menu.items, input.hotel.currency, activeLanguage),
+      ],
+    };
+  }
+
+  return {
+    markReadWaMessageId: input.inbound.waMessageId,
+    nextState: "ORDER_TYPE",
+    nextContext: { languageSelected: true },
+    nextCart: cart,
+    outboundActions: [buildOrderTypePromptAction(activeLanguage)],
+  };
+}
+
 /**
- * Pure, stateless WhatsApp bot state machine for Steps 4.3 & 4.4:
- * - Language selection & runtime language switching
- * - Hotel welcome override + multilingual menu categories & paginated items
- * - Item quantity selection, cart summary, cart editing (remove/clear), and free-text order parsing
- * - Global commands ("menu", "language", "cancel", "agent") in en / ar / ur-Latn
+ * Pure, stateless WhatsApp bot state machine for Steps 4.3, 4.4 & 4.5:
+ * - Language selection & switching
+ * - Multilingual menu categories, pagination, and free-text order parsing
+ * - Cart summary, quantities, and editing
+ * - Checkout: ORDER_TYPE (Delivery / Dine-in), ADDRESS (text, pin, or saved address),
+ *   minimum order & delivery fee checks, PAYMENT_METHOD (COD / Online), AWAITING_SCREENSHOT,
+ *   and post-CONFIRMED order cancellation while PENDING.
  */
 export function processBotTurn(input: BotTurnInput): BotStepResult {
   const now = input.now ?? new Date();
@@ -380,7 +593,7 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     input.customer.language || input.hotel.default_language
   );
 
-  // Ignore unsupported message types (stickers, reactions, audio, etc.) without crashing
+  // Ignore unsupported message types (stickers, reactions, audio, video, etc.) without crashing
   if (!SUPPORTED_INBOUND_TYPES.has(input.inbound.type)) {
     return {
       nextState: currentState ?? (customerHasLanguage ? "MENU" : "LANGUAGE"),
@@ -451,6 +664,60 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     };
   }
 
+  // Post-CONFIRMED "cancel" checks whether the customer's last order is still PENDING
+  if (
+    currentState === "CONFIRMED" &&
+    (interactiveId === BOT_COMMAND_IDS.CMD_CANCEL || globalCommand === "cancel")
+  ) {
+    if (input.lastOrder && context.lastOrderId === input.lastOrder.id) {
+      if (input.lastOrder.status === "PENDING") {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: {
+            languageSelected: true,
+            menuView: "categories",
+            categoryPageOffset: 0,
+            lastOrderId: null,
+            lastOrderNumber: null,
+          },
+          nextCart: null,
+          sideEffects: [
+            {
+              type: "cancel_last_order",
+              orderId: input.lastOrder.id,
+              orderNumber: input.lastOrder.number,
+            },
+          ],
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "order.cancelledSuccess", {
+                orderNumber: input.lastOrder.number,
+              }),
+            },
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "CONFIRMED",
+        nextContext: context,
+        nextCart: null,
+        outboundActions: [
+          {
+            type: "send_text",
+            body: t(activeLanguage, "order.cannotCancelContactHotel", {
+              orderNumber: input.lastOrder.number,
+              status: input.lastOrder.status,
+            }),
+          },
+        ],
+      };
+    }
+  }
+
   // Global command / row: Cancel (resets conversation & cart to the start)
   if (
     interactiveId === BOT_COMMAND_IDS.CMD_CANCEL ||
@@ -519,7 +786,7 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     };
   }
 
-  // State: LANGUAGE (waiting for English / Roman Urdu / العربية selection)
+  // State: LANGUAGE
   if (currentState === "LANGUAGE" || !customerHasLanguage) {
     const chosenLanguage = parseLanguageChoice(interactiveId, textBody);
     if (chosenLanguage) {
@@ -564,19 +831,12 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       markReadWaMessageId: input.inbound.waMessageId,
       nextState: "MENU",
       nextContext: {
-        ...context,
         languageSelected: true,
         menuView: "categories",
-        selectedCategoryId: undefined,
         categoryPageOffset: 0,
         itemPageOffset: 0,
-        cartView: undefined,
-        pendingItemId: undefined,
-        pendingQty: undefined,
-        ambiguousCandidateIds: undefined,
-        ambiguousQuery: undefined,
       },
-      nextCart: input.conversation?.cart_json ?? null,
+      nextCart: currentState === "CONFIRMED" ? null : (input.conversation?.cart_json ?? null),
       outboundActions: [buildCategoriesListAction(input.menu.categories, activeLanguage, 0)],
     };
   }
@@ -641,7 +901,7 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     };
   }
 
-  // State: MENU (categories navigation, item selection, pagination, and free-text orders)
+  // State: MENU
   if (currentState === "MENU" || currentState === null) {
     if (interactiveId?.startsWith(BOT_COMMAND_IDS.PAGE_CAT_PREFIX)) {
       const offsetRaw = Number(interactiveId.slice(BOT_COMMAND_IDS.PAGE_CAT_PREFIX.length));
@@ -769,7 +1029,6 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       };
     }
 
-    // Free-text order or cart-edit command while in MENU
     if (textBody && textBody.trim().length > 0) {
       const cart = parseCart(input.conversation?.cart_json);
       const cartCmd = parseCartCommand(textBody, cart.items, input.menu.items);
@@ -796,11 +1055,10 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     }
   }
 
-  // State: CART (awaiting quantity, cart summary, cart edit, confirm, or free-text additions)
+  // State: CART
   if (currentState === "CART") {
     const cart = parseCart(input.conversation?.cart_json);
 
-    // Awaiting quantity for a selected item
     if (context.cartView === "awaiting_qty" && context.pendingItemId) {
       const pendingItem = input.menu.items.find((m) => m.id === context.pendingItemId);
       if (!pendingItem || !pendingItem.is_available) {
@@ -866,7 +1124,6 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       }
     }
 
-    // Cart interactive button/list actions
     if (interactiveId === BOT_COMMAND_IDS.CART_CLEAR) {
       return {
         markReadWaMessageId: input.inbound.waMessageId,
@@ -950,37 +1207,9 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     }
 
     if (interactiveId === BOT_COMMAND_IDS.CART_CONFIRM) {
-      if (cart.items.length === 0) {
-        return {
-          markReadWaMessageId: input.inbound.waMessageId,
-          nextState: "MENU",
-          nextContext: { languageSelected: true, menuView: "categories" },
-          nextCart: null,
-          outboundActions: [
-            { type: "send_text", body: t(activeLanguage, "cart.empty") },
-            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
-          ],
-        };
-      }
-
-      const subtotal = calculateCartSubtotal(cart, input.menu.items);
-      return {
-        markReadWaMessageId: input.inbound.waMessageId,
-        nextState: "ORDER_TYPE",
-        nextContext: { languageSelected: true },
-        nextCart: cart,
-        outboundActions: [
-          {
-            type: "send_text",
-            body: t(activeLanguage, "cart.confirmedPlaceholder", {
-              subtotal: formatMoney(subtotal, input.hotel.currency),
-            }),
-          },
-        ],
-      };
+      return proceedFromCartConfirm(input, activeLanguage);
     }
 
-    // Typed commands or free-text item additions while in CART
     if (textBody && textBody.trim().length > 0) {
       const cartCmd = parseCartCommand(textBody, cart.items, input.menu.items);
 
@@ -1008,34 +1237,7 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       }
 
       if (cartCmd?.kind === "confirm") {
-        if (cart.items.length === 0) {
-          return {
-            markReadWaMessageId: input.inbound.waMessageId,
-            nextState: "MENU",
-            nextContext: { languageSelected: true, menuView: "categories" },
-            nextCart: null,
-            outboundActions: [
-              { type: "send_text", body: t(activeLanguage, "cart.empty") },
-              buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
-            ],
-          };
-        }
-
-        const subtotal = calculateCartSubtotal(cart, input.menu.items);
-        return {
-          markReadWaMessageId: input.inbound.waMessageId,
-          nextState: "ORDER_TYPE",
-          nextContext: { languageSelected: true },
-          nextCart: cart,
-          outboundActions: [
-            {
-              type: "send_text",
-              body: t(activeLanguage, "cart.confirmedPlaceholder", {
-                subtotal: formatMoney(subtotal, input.hotel.currency),
-              }),
-            },
-          ],
-        };
+        return proceedFromCartConfirm(input, activeLanguage);
       }
 
       if (cartCmd?.kind === "open_edit_list") {
@@ -1122,7 +1324,6 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
         };
       }
 
-      // Otherwise treat free text in CART summary as an attempt to add more items
       return handleFreeTextOrderTurn({
         input,
         currentState: "CART",
@@ -1131,6 +1332,482 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
         textBody,
       });
     }
+  }
+
+  // State: ORDER_TYPE (Delivery or Dine-in only — Pickup is not offered)
+  if (currentState === "ORDER_TYPE") {
+    const cart = parseCart(input.conversation?.cart_json);
+    const chosenType =
+      interactiveId === BOT_COMMAND_IDS.ORDER_TYPE_DELIVERY
+        ? "delivery"
+        : interactiveId === BOT_COMMAND_IDS.ORDER_TYPE_DINE_IN
+          ? "dine_in"
+          : parseOrderTypeText(textBody);
+
+    if (chosenType === "delivery") {
+      const subtotal = calculateCartSubtotal(cart, input.menu.items);
+      const minimumOrder = input.hotel.minimum_order ?? 0;
+
+      if (minimumOrder > 0 && subtotal < minimumOrder) {
+        const remaining = minimumOrder - subtotal;
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "CART",
+          nextContext: { languageSelected: true, cartView: "summary" },
+          nextCart: cart,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "cart.minimumNotReached", {
+                minimumOrder: formatMoney(minimumOrder, input.hotel.currency),
+                subtotal: formatMoney(subtotal, input.hotel.currency),
+                remaining: formatMoney(remaining, input.hotel.currency),
+              }),
+            },
+            buildCartSummaryAction(cart, input.menu.items, input.hotel.currency, activeLanguage),
+          ],
+        };
+      }
+
+      const savedAddress = input.customer.last_address?.trim();
+      if (savedAddress) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "ADDRESS",
+          nextContext: {
+            languageSelected: true,
+            orderType: "delivery",
+            addressView: "reuse_prompt",
+          },
+          nextCart: cart,
+          outboundActions: [
+            buildReuseAddressPromptAction(savedAddress, input.hotel, subtotal, activeLanguage),
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "ADDRESS",
+        nextContext: {
+          languageSelected: true,
+          orderType: "delivery",
+          addressView: "awaiting_input",
+        },
+        nextCart: cart,
+        outboundActions: [buildAskDeliveryAddressAction(input.hotel, subtotal, activeLanguage)],
+      };
+    }
+
+    if (chosenType === "dine_in") {
+      const subtotal = calculateCartSubtotal(cart, input.menu.items);
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "ADDRESS",
+        nextContext: {
+          languageSelected: true,
+          orderType: "dine_in",
+          addressView: "awaiting_input",
+        },
+        nextCart: cart,
+        outboundActions: [buildAskDineInTableAction(subtotal, input.hotel.currency, activeLanguage)],
+      };
+    }
+
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "ORDER_TYPE",
+      nextContext: context,
+      nextCart: cart,
+      outboundActions: [
+        { type: "send_text", body: t(activeLanguage, "errors.unexpectedInput") },
+        buildOrderTypePromptAction(activeLanguage),
+      ],
+    };
+  }
+
+  // State: ADDRESS (Delivery address/location pin or Dine-in optional table note)
+  if (currentState === "ADDRESS") {
+    const cart = parseCart(input.conversation?.cart_json);
+    const orderType = context.orderType ?? "delivery";
+
+    if (orderType === "delivery") {
+      const subtotal = calculateCartSubtotal(cart, input.menu.items);
+
+      if (interactiveId === BOT_COMMAND_IDS.ADDR_REUSE && input.customer.last_address?.trim()) {
+        const savedAddress = input.customer.last_address.trim();
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "PAYMENT_METHOD",
+          nextContext: {
+            languageSelected: true,
+            orderType: "delivery",
+            address: savedAddress,
+            paymentView: "choose",
+          },
+          nextCart: cart,
+          outboundActions: [
+            buildPaymentMethodPromptAction(
+              cart,
+              input.menu.items,
+              input.hotel,
+              "delivery",
+              activeLanguage
+            ),
+          ],
+        };
+      }
+
+      if (interactiveId === BOT_COMMAND_IDS.ADDR_NEW) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "ADDRESS",
+          nextContext: {
+            languageSelected: true,
+            orderType: "delivery",
+            addressView: "awaiting_input",
+          },
+          nextCart: cart,
+          outboundActions: [buildAskDeliveryAddressAction(input.hotel, subtotal, activeLanguage)],
+        };
+      }
+
+      if (input.inbound.type === "location" && input.inbound.location) {
+        const formatted = formatLocationAddress(input.inbound.location);
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "PAYMENT_METHOD",
+          nextContext: {
+            languageSelected: true,
+            orderType: "delivery",
+            address: formatted,
+            paymentView: "choose",
+          },
+          nextCart: cart,
+          sideEffects: [{ type: "update_customer_address", address: formatted }],
+          outboundActions: [
+            buildPaymentMethodPromptAction(
+              cart,
+              input.menu.items,
+              input.hotel,
+              "delivery",
+              activeLanguage
+            ),
+          ],
+        };
+      }
+
+      if (input.inbound.type === "text" && textBody) {
+        const trimmed = textBody.trim();
+        if (trimmed.length >= BOT_LIMITS.MIN_ADDRESS_LENGTH) {
+          return {
+            markReadWaMessageId: input.inbound.waMessageId,
+            nextState: "PAYMENT_METHOD",
+            nextContext: {
+              languageSelected: true,
+              orderType: "delivery",
+              address: trimmed,
+              paymentView: "choose",
+            },
+            nextCart: cart,
+            sideEffects: [{ type: "update_customer_address", address: trimmed }],
+            outboundActions: [
+              buildPaymentMethodPromptAction(
+                cart,
+                input.menu.items,
+                input.hotel,
+                "delivery",
+                activeLanguage
+              ),
+            ],
+          };
+        }
+
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "ADDRESS",
+          nextContext: {
+            languageSelected: true,
+            orderType: "delivery",
+            addressView: "awaiting_input",
+          },
+          nextCart: cart,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "address.invalidDelivery", {
+                minLength: BOT_LIMITS.MIN_ADDRESS_LENGTH,
+              }),
+            },
+            buildAskDeliveryAddressAction(input.hotel, subtotal, activeLanguage),
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "ADDRESS",
+        nextContext: context,
+        nextCart: cart,
+        outboundActions: [
+          {
+            type: "send_text",
+            body: t(activeLanguage, "address.invalidDelivery", {
+              minLength: BOT_LIMITS.MIN_ADDRESS_LENGTH,
+            }),
+          },
+          ...repeatLastQuestionActions("ADDRESS", context, input, activeLanguage),
+        ],
+      };
+    }
+
+    // Dine-in table number/name (optional)
+    if (interactiveId === BOT_COMMAND_IDS.ADDR_SKIP || isSkipText(textBody)) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "PAYMENT_METHOD",
+        nextContext: {
+          languageSelected: true,
+          orderType: "dine_in",
+          tableNote: null,
+          paymentView: "choose",
+        },
+        nextCart: cart,
+        outboundActions: [
+          buildPaymentMethodPromptAction(
+            cart,
+            input.menu.items,
+            input.hotel,
+            "dine_in",
+            activeLanguage
+          ),
+        ],
+      };
+    }
+
+    if (input.inbound.type === "text" && textBody && textBody.trim().length > 0) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "PAYMENT_METHOD",
+        nextContext: {
+          languageSelected: true,
+          orderType: "dine_in",
+          tableNote: textBody.trim(),
+          paymentView: "choose",
+        },
+        nextCart: cart,
+        outboundActions: [
+          buildPaymentMethodPromptAction(
+            cart,
+            input.menu.items,
+            input.hotel,
+            "dine_in",
+            activeLanguage
+          ),
+        ],
+      };
+    }
+
+    const subtotal = calculateCartSubtotal(cart, input.menu.items);
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "ADDRESS",
+      nextContext: context,
+      nextCart: cart,
+      outboundActions: [
+        { type: "send_text", body: t(activeLanguage, "errors.unexpectedInput") },
+        buildAskDineInTableAction(subtotal, input.hotel.currency, activeLanguage),
+      ],
+    };
+  }
+
+  // State: PAYMENT_METHOD
+  if (currentState === "PAYMENT_METHOD") {
+    const cart = parseCart(input.conversation?.cart_json);
+    const orderType = context.orderType ?? "delivery";
+
+    if (context.paymentView === "cod_confirm") {
+      if (interactiveId === BOT_COMMAND_IDS.COD_CONFIRM || isFinalConfirmText(textBody)) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "PAYMENT_METHOD",
+          nextContext: context,
+          nextCart: cart,
+          sideEffects: [
+            {
+              type: "create_cod_order",
+              orderType,
+              address: orderType === "delivery" ? context.address ?? null : null,
+              note: orderType === "dine_in" ? buildDineInNote(context.tableNote) : null,
+            },
+          ],
+          outboundActions: [],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "PAYMENT_METHOD",
+        nextContext: context,
+        nextCart: cart,
+        outboundActions: [
+          { type: "send_text", body: t(activeLanguage, "errors.unexpectedInput") },
+          buildCodConfirmSummaryAction(
+            cart,
+            input.menu.items,
+            input.hotel,
+            context,
+            activeLanguage
+          ),
+        ],
+      };
+    }
+
+    const chosenMethod =
+      interactiveId === BOT_COMMAND_IDS.PAY_COD
+        ? "cod"
+        : interactiveId === BOT_COMMAND_IDS.PAY_ONLINE
+          ? "online"
+          : parsePaymentMethodText(textBody);
+
+    if (chosenMethod === "cod") {
+      const nextCtx: ConversationContext = {
+        ...context,
+        languageSelected: true,
+        paymentMethod: "cod",
+        paymentView: "cod_confirm",
+      };
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "PAYMENT_METHOD",
+        nextContext: nextCtx,
+        nextCart: cart,
+        outboundActions: [
+          buildCodConfirmSummaryAction(
+            cart,
+            input.menu.items,
+            input.hotel,
+            nextCtx,
+            activeLanguage
+          ),
+        ],
+      };
+    }
+
+    if (chosenMethod === "online") {
+      const { total } = computeCheckoutTotals(cart, input.menu.items, input.hotel, orderType);
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "AWAITING_SCREENSHOT",
+        nextContext: {
+          ...context,
+          languageSelected: true,
+          paymentMethod: "online",
+          paymentView: undefined,
+        },
+        nextCart: cart,
+        outboundActions: [buildOnlineInstructionsAction(input.hotel, total, activeLanguage)],
+      };
+    }
+
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "PAYMENT_METHOD",
+      nextContext: context,
+      nextCart: cart,
+      outboundActions: [
+        { type: "send_text", body: t(activeLanguage, "errors.unexpectedInput") },
+        buildPaymentMethodPromptAction(
+          cart,
+          input.menu.items,
+          input.hotel,
+          orderType,
+          activeLanguage
+        ),
+      ],
+    };
+  }
+
+  // State: AWAITING_SCREENSHOT (accepts image or PDF up to MAX_PROOF_FILE_BYTES)
+  if (currentState === "AWAITING_SCREENSHOT") {
+    const cart = parseCart(input.conversation?.cart_json);
+    const orderType = context.orderType ?? "delivery";
+
+    if (
+      (input.inbound.type === "image" || input.inbound.type === "document") &&
+      input.inbound.media?.id
+    ) {
+      const mimeHint = normalizeProofMimeType(input.inbound.media.mimeType);
+      if (mimeHint && !ALLOWED_PROOF_MIME_TYPES.has(mimeHint)) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "AWAITING_SCREENSHOT",
+          nextContext: context,
+          nextCart: cart,
+          outboundActions: [
+            { type: "send_text", body: t(activeLanguage, "payment.invalidProofType") },
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "AWAITING_SCREENSHOT",
+        nextContext: context,
+        nextCart: cart,
+        sideEffects: [
+          {
+            type: "create_online_order_with_proof",
+            orderType,
+            address: orderType === "delivery" ? context.address ?? null : null,
+            note: orderType === "dine_in" ? buildDineInNote(context.tableNote) : null,
+            mediaId: input.inbound.media.id,
+            mimeTypeHint: input.inbound.media.mimeType,
+          },
+        ],
+        outboundActions: [],
+      };
+    }
+
+    if (input.inbound.type === "image" || input.inbound.type === "document") {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "AWAITING_SCREENSHOT",
+        nextContext: context,
+        nextCart: cart,
+        outboundActions: [
+          { type: "send_text", body: t(activeLanguage, "payment.invalidProofType") },
+        ],
+      };
+    }
+
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "AWAITING_SCREENSHOT",
+      nextContext: context,
+      nextCart: cart,
+      outboundActions: [
+        { type: "send_text", body: t(activeLanguage, "payment.awaitingScreenshotReminder") },
+      ],
+    };
+  }
+
+  // State: CONFIRMED ("menu" and "cancel" are handled above; other text gets helpful reminder)
+  if (currentState === "CONFIRMED") {
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "CONFIRMED",
+      nextContext: context,
+      nextCart: null,
+      outboundActions: [
+        {
+          type: "send_text",
+          body: t(activeLanguage, "order.confirmedHelp", {
+            orderNumber: context.lastOrderNumber ?? "",
+          }),
+        },
+      ],
+    };
   }
 
   // Unexpected or unimplemented input: reply with short help message and repeat last question

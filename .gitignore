@@ -33,6 +33,9 @@ pnpm-debug.log*
 postgres_data/
 redis_data/
 
+# Uploaded local storage (payment proofs)
+apps/api/storage/
+
 # OS and IDE files
 .DS_Store
 Thumbs.db

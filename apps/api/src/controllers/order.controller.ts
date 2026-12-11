@@ -75,6 +75,33 @@ export class OrderController {
       next(error);
     }
   };
+
+  getPaymentProof = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw AppError.unauthenticated("Authentication required");
+      }
+
+      const file = await this.service.getPaymentProof(req.user, req.params.id);
+
+      res.setHeader("Content-Type", file.contentType);
+      res.setHeader("Content-Length", String(file.sizeBytes));
+      res.setHeader("Cache-Control", "private, max-age=300");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+
+      file.stream.on("error", (streamErr) => {
+        if (!res.headersSent) {
+          next(streamErr);
+        } else {
+          res.destroy(streamErr);
+        }
+      });
+
+      file.stream.pipe(res);
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 export const orderController = new OrderController();

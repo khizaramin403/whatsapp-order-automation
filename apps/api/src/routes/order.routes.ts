@@ -1,8 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
-import { OrderStatus, OrderType, PaymentMethod, PaymentStatus } from "@prisma/client";
+import { OrderStatus, OrderType, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import { orderController } from "../controllers/order.controller";
-import { authenticate, tenant } from "../middleware/auth";
+import { authenticate, requireRole, tenant } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { dashboardLimiter } from "../middleware/rateLimiter";
 
@@ -57,6 +57,13 @@ orderRouter.patch(
   "/:id/payment",
   validate({ params: orderIdParamSchema, body: updatePaymentSchema }),
   orderController.updatePayment
+);
+
+orderRouter.get(
+  "/:id/payment-proof",
+  requireRole(Role.owner, Role.manager),
+  validate({ params: orderIdParamSchema }),
+  orderController.getPaymentProof
 );
 
 export default orderRouter;

@@ -276,6 +276,7 @@ export class OrderRepository {
       address?: string | null;
       scheduled_for?: Date | null;
       note?: string | null;
+      payment_proof_storage_key?: string | null;
     }
   ): Promise<OrderWithRelations> {
     this.assertRestaurantId(restaurantId);
@@ -311,16 +312,20 @@ export class OrderRepository {
           throw AppError.badRequest(`Menu item is currently unavailable: ${menuItem.id}`);
         }
 
-        const translation = await tx.menuTranslation.findFirst({
+        const translations = await tx.menuTranslation.findMany({
           where: {
             restaurant_id: restaurantId,
             entity_type: "item",
             entity_id: menuItem.id,
-            language: restaurant.default_language,
           },
         });
 
-        const resolvedName = translation?.name || "Item";
+        const preferredTrans =
+          translations.find((tr) => tr.language === restaurant.default_language) ??
+          translations.find((tr) => tr.language === "en") ??
+          translations[0];
+
+        const resolvedName = preferredTrans?.name || "Item";
         const itemPrice = menuItem.price;
         subtotal += itemPrice * itemInput.qty;
 
@@ -376,6 +381,23 @@ export class OrderRepository {
           note: input.note || "Order placed via bot",
         },
       });
+
+      if (input.payment_proof_storage_key) {
+        await tx.paymentProof.create({
+          data: {
+            restaurant_id: restaurantId,
+            order_id: createdOrder.id,
+            storage_key: input.payment_proof_storage_key,
+          },
+        });
+      }
+
+      if (input.type === OrderType.delivery && input.address) {
+        await tx.customer.updateMany({
+          where: { id: customer.id, restaurant_id: restaurantId },
+          data: { last_address: input.address },
+        });
+      }
 
       return tx.order.findFirstOrThrow({
         where: { id: createdOrder.id, restaurant_id: restaurantId },

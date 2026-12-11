@@ -19,6 +19,8 @@ import {
 import { AppError } from "../utils/errors";
 import { AccessTokenPayload } from "./auth.service";
 import { parsePagination, buildPaginationMeta, PaginationMeta } from "../utils/pagination";
+import { storageProvider } from "../storage/localStorageProvider";
+import type { IStorageProvider, ReadPaymentProofResult } from "../storage/storageProvider";
 
 export interface CreateOrderItemInput {
   menu_item_id: string;
@@ -33,10 +35,14 @@ export interface CreateOrderInput {
   address?: string | null;
   scheduled_for?: Date | null;
   note?: string | null;
+  payment_proof_storage_key?: string | null;
 }
 
 export class OrderService {
-  constructor(private readonly orderRepo: OrderRepository = orderRepository) {}
+  constructor(
+    private readonly orderRepo: OrderRepository = orderRepository,
+    private readonly storage: IStorageProvider = storageProvider
+  ) {}
 
   private getEffectiveRestaurantId(user: AccessTokenPayload): string {
     if (!user.restaurantId) {
@@ -254,6 +260,69 @@ export class OrderService {
     }
 
     return this.orderRepo.createOrderFromMenuItems(restaurantId, input);
+  }
+
+  /**
+   * Retrieve the stored payment proof stream for an order (owner & manager only, tenant-isolated).
+   */
+  async getPaymentProof(
+    user: AccessTokenPayload,
+    orderId: string
+  ): Promise<ReadPaymentProofResult> {
+    const restaurantId = this.getEffectiveRestaurantId(user);
+
+    if (user.role !== Role.owner && user.role !== Role.manager) {
+      throw AppError.forbidden("Only owner and manager can view payment proofs");
+    }
+
+    const order = await this.orderRepo.findById(restaurantId, orderId);
+    if (!order) {
+      throw AppError.notFound("Order not found");
+    }
+
+    const proof = order.payment_proofs?.[0];
+    if (!proof) {
+      throw AppError.notFound("Payment proof not found for this order");
+    }
+
+    const file = await this.storage.getPaymentProof({
+      restaurantId,
+      storageKey: proof.storage_key,
+    });
+    if (!file) {
+      throw AppError.notFound("Payment proof file not found");
+    }
+
+    return file;
+  }
+
+  /**
+   * Cancel customer's order via WhatsApp only if it is still PENDING.
+   */
+  async cancelOrderByCustomer(
+    restaurantId: string,
+    orderId: string
+  ): Promise<{ cancelled: boolean; order: OrderWithRelations }> {
+    const order = await this.orderRepo.findById(restaurantId, orderId);
+    if (!order) {
+      throw AppError.notFound("Order not found");
+    }
+
+    if (order.status !== OrderStatus.PENDING) {
+      return { cancelled: false, order };
+    }
+
+    const updated = await this.orderRepo.updateStatus(
+      restaurantId,
+      orderId,
+      OrderStatus.CANCELLED,
+      {
+        byUserId: null,
+        note: "Cancelled by customer via WhatsApp",
+      }
+    );
+
+    return { cancelled: true, order: updated };
   }
 }
 

@@ -362,6 +362,47 @@ export async function updatePaymentStatus(
   return normalizeOrder(res.data);
 }
 
+/**
+ * Fetch an order's stored payment proof with in-memory Bearer auth and return an object URL.
+ */
+export async function fetchOrderPaymentProof(
+  orderId: string,
+  _hasRetried = false
+): Promise<{ blobUrl: string; contentType: string }> {
+  const token = useAuth.getState().accessToken;
+  const headers = new Headers();
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+
+  const res = await fetch(
+    `/api/v1/orders/${encodeURIComponent(orderId)}/payment-proof`,
+    {
+      method: "GET",
+      headers,
+      credentials: "include",
+    }
+  );
+
+  if (res.status === 401 && !_hasRetried) {
+    const newAccessToken = await refreshAccessToken({ redirectOnFail: true });
+    if (newAccessToken) {
+      return fetchOrderPaymentProof(orderId, true);
+    }
+  }
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch payment proof (${res.status})`);
+  }
+
+  const blob = await res.blob();
+  const contentType = res.headers.get("Content-Type") || blob.type || "image/jpeg";
+  return {
+    blobUrl: URL.createObjectURL(blob),
+    contentType,
+  };
+}
+
 // ==========================================
 // Menu API
 // ==========================================

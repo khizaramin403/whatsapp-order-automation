@@ -24,6 +24,14 @@ export const BOT_COMMAND_IDS = {
   CART_SUMMARY: "cart:summary",
   CART_REMOVE_PREFIX: "cart_remove:",
   CAND_PREFIX: "cand:",
+  ORDER_TYPE_DELIVERY: "order_type:delivery",
+  ORDER_TYPE_DINE_IN: "order_type:dine_in",
+  ADDR_REUSE: "addr:reuse",
+  ADDR_NEW: "addr:new",
+  ADDR_SKIP: "addr:skip",
+  PAY_COD: "pay:cod",
+  PAY_ONLINE: "pay:online",
+  COD_CONFIRM: "cod:confirm",
 } as const;
 
 /**

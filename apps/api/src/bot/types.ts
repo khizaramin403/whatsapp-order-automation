@@ -46,6 +46,10 @@ export interface BotHotelSettings extends HotelBotOverrides {
   id: string;
   currency: string;
   default_language: string;
+  delivery_fee?: number;
+  minimum_order?: number;
+  delivery_area?: string | null;
+  payment_instructions?: string | null;
 }
 
 export interface BotCartItem {
@@ -68,6 +72,14 @@ export interface ConversationContext {
   pendingQty?: number | null;
   ambiguousCandidateIds?: string[];
   ambiguousQuery?: string;
+  orderType?: "delivery" | "dine_in";
+  address?: string | null;
+  addressView?: "reuse_prompt" | "awaiting_input";
+  tableNote?: string | null;
+  paymentMethod?: "cod" | "online";
+  paymentView?: "choose" | "cod_confirm";
+  lastOrderId?: string | null;
+  lastOrderNumber?: string | null;
 }
 
 export interface InboundBotInput {
@@ -78,6 +90,17 @@ export interface InboundBotInput {
     kind: "button_reply" | "list_reply";
     id: string;
     title: string;
+  } | null;
+  location?: {
+    latitude: number;
+    longitude: number;
+    name?: string | null;
+    address?: string | null;
+  } | null;
+  media?: {
+    id: string;
+    mimeType?: string | null;
+    filename?: string | null;
   } | null;
 }
 
@@ -106,6 +129,7 @@ export interface BotTurnInput {
   customer: {
     id: string;
     language: string;
+    last_address?: string | null;
   };
   conversation: {
     state: string;
@@ -113,11 +137,41 @@ export interface BotTurnInput {
     context_json: unknown;
     human_until: Date | null;
   } | null;
+  lastOrder?: {
+    id: string;
+    number: string;
+    status: string;
+  } | null;
   hotel: BotHotelSettings;
   menu: BotMenuData;
   inbound: InboundBotInput;
   now?: Date;
 }
+
+export type BotSideEffect =
+  | {
+      type: "update_customer_address";
+      address: string;
+    }
+  | {
+      type: "create_cod_order";
+      orderType: "delivery" | "dine_in";
+      address: string | null;
+      note: string | null;
+    }
+  | {
+      type: "create_online_order_with_proof";
+      orderType: "delivery" | "dine_in";
+      address: string | null;
+      note: string | null;
+      mediaId: string;
+      mimeTypeHint?: string | null;
+    }
+  | {
+      type: "cancel_last_order";
+      orderId: string;
+      orderNumber: string;
+    };
 
 export interface BotStepResult {
   markReadWaMessageId?: string;
@@ -127,4 +181,5 @@ export interface BotStepResult {
   updateCustomerLanguage?: BotLanguage;
   setHumanUntil?: Date | null;
   outboundActions: BotOutboundAction[];
+  sideEffects?: BotSideEffect[];
 }
