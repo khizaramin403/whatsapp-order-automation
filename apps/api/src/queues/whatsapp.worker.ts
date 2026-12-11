@@ -1,5 +1,6 @@
 import { Job, Worker } from "bullmq";
 import Redis from "ioredis";
+import * as botRunner from "../bot/botRunner";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
 import { getBullMqConnectionOptions } from "./connection";
@@ -25,6 +26,8 @@ export async function processWhatsappInboundJob(
       },
       "message received"
     );
+
+    await botRunner.handleInboundMessage(job.data);
   });
 }
 

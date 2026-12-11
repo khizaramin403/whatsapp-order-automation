@@ -5,6 +5,7 @@ import { env } from "../config/env";
 import { withConversationLock } from "./conversationLock";
 import { processWhatsappInboundJob } from "./whatsapp.worker";
 import type { WhatsappInboundJobData } from "./whatsapp.queue";
+import * as botRunner from "../bot/botRunner";
 import { logger } from "../utils/logger";
 
 describe("WhatsApp Worker & Per-Conversation Redis Lock", () => {
@@ -21,6 +22,7 @@ describe("WhatsApp Worker & Per-Conversation Redis Lock", () => {
 
   it("logs 'message received' with hotel id and message id", async () => {
     const infoSpy = vi.spyOn(logger, "info").mockImplementation(() => logger);
+    const botSpy = vi.spyOn(botRunner, "handleInboundMessage").mockResolvedValue(null);
 
     const fakeJob = {
       id: "job-1",
@@ -45,7 +47,9 @@ describe("WhatsApp Worker & Per-Conversation Redis Lock", () => {
       }),
       "message received"
     );
+    expect(botSpy).toHaveBeenCalledWith(fakeJob.data);
 
+    botSpy.mockRestore();
     infoSpy.mockRestore();
   });
 
