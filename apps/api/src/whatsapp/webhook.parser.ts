@@ -17,9 +17,20 @@ export interface ParsedWebhookStatus {
   recipientId: string;
 }
 
+export interface ParsedMessageEcho {
+  phoneNumberId: string;
+  waMessageId: string;
+  toPhone: string;
+  customerName: string | null;
+  type: string;
+  body: string | null;
+  timestamp?: string;
+}
+
 export interface ParsedWhatsappWebhook {
   messages: ParsedInboundMessage[];
   statuses: ParsedWebhookStatus[];
+  echoes: ParsedMessageEcho[];
 }
 
 type UnknownRecord = Record<string, unknown>;
@@ -110,9 +121,10 @@ function extractMessageBody(type: string, msg: UnknownRecord): string | null {
 export function parseWhatsappWebhookPayload(payload: unknown): ParsedWhatsappWebhook {
   const messages: ParsedInboundMessage[] = [];
   const statuses: ParsedWebhookStatus[] = [];
+  const echoes: ParsedMessageEcho[] = [];
 
   if (!isRecord(payload) || !Array.isArray(payload.entry)) {
-    return { messages, statuses };
+    return { messages, statuses, echoes };
   }
 
   for (const entry of payload.entry) {
@@ -204,8 +216,47 @@ export function parseWhatsappWebhookPayload(payload: unknown): ParsedWhatsappWeb
           });
         }
       }
+
+      // Meta Coexistence mode: owner replies sent directly from the WhatsApp Business app
+      // arrive on the `smb_message_echoes` field with `value.message_echoes[]`.
+      const changeField = asNonEmptyString(change.field);
+      if (
+        (changeField === "smb_message_echoes" || Array.isArray(value.message_echoes)) &&
+        Array.isArray(value.message_echoes)
+      ) {
+        const fallbackContactWaId =
+          Array.isArray(value.contacts) && isRecord(value.contacts[0])
+            ? asNonEmptyString(value.contacts[0].wa_id)
+            : null;
+
+        for (const rawEcho of value.message_echoes) {
+          if (!isRecord(rawEcho)) continue;
+
+          const waMessageId = asNonEmptyString(rawEcho.id);
+          const toRaw = asNonEmptyString(rawEcho.to) ?? fallbackContactWaId;
+          if (!waMessageId || !toRaw) continue;
+
+          const toPhone = normalizeE164(toRaw);
+          if (!toPhone) continue;
+
+          const msgType = asNonEmptyString(rawEcho.type) ?? "unknown";
+          const customerName = contactNameByPhone.get(toPhone) ?? fallbackContactName ?? null;
+          const body = extractMessageBody(msgType, rawEcho);
+          const timestamp = asNonEmptyString(rawEcho.timestamp) ?? undefined;
+
+          echoes.push({
+            phoneNumberId,
+            waMessageId,
+            toPhone,
+            customerName,
+            type: msgType,
+            body,
+            timestamp,
+          });
+        }
+      }
     }
   }
 
-  return { messages, statuses };
+  return { messages, statuses, echoes };
 }

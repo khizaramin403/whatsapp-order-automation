@@ -82,5 +82,19 @@
   "order.confirmedOnline": "✅ Order *#{{orderNumber}}* ke liye payment screenshot mil gaya hai.\nKul raqam: *{{total}}*\nHotel owner payment check kar rahay hain aur jald confirm karenge.\n\nNaya order shuru karne ke liye 'menu' likhen, ya is order ko cancel karne ke liye 'cancel' likhen.",
   "order.confirmedHelp": "Aap ka order *#{{orderNumber}}* darj ho chuka hai. Naye order ke liye 'menu', aakhri order cancel karne ke liye 'cancel', ya staff se baat ke liye 'agent' likhen.",
   "order.cancelledSuccess": "Order *#{{orderNumber}}* cancel kar diya gaya hai. Naye order ke liye kisi bhi waqt 'menu' likhen.",
-  "order.cannotCancelContactHotel": "Order *#{{orderNumber}}* ab {{status}} stage par hai aur khud cancel nahi ho sakta. Barah-e-karam hotel se rabta karen ya 'agent' likhen."
+  "order.cannotCancelContactHotel": "Order *#{{orderNumber}}* ab {{status}} stage par hai aur khud cancel nahi ho sakta. Barah-e-karam hotel se rabta karen ya 'agent' likhen.",
+  "errors.spamBlocked": "Aap ne thori der mein bohat zyada messages bhejay hain. Barah-e-karam dobara message karne se pehlay {{minutes}} minute intezar karen.",
+  "session.idleReset": "Kafi der tak koi jawab na aanay ki wajah se aap ka pichla session khatam ho gaya hai, aaiye naye siray se shuru karen.\n\n",
+  "hours.closed": "🕒 Maazrat, *{{hotelName}}* is waqt band hai aur abhi orders nahi le sakta.\n\n{{nextOpenLine}}\n\n*Khulnay ke auqaat:*\n{{schedule}}",
+  "hours.nextOpenToday": "Hum aaj *{{time}}* bajay dobara khulengay.",
+  "hours.nextOpenDay": "Hum aglay *{{day}}* ko *{{time}}* bajay khulengay.",
+  "hours.nextOpenUnknown": "Barah-e-karam neechay khulnay ke auqaat dekh len.",
+  "hours.dayClosed": "Band",
+  "hours.days.monday": "Peer (Monday)",
+  "hours.days.tuesday": "Mangal (Tuesday)",
+  "hours.days.wednesday": "Budh (Wednesday)",
+  "hours.days.thursday": "Jumerat (Thursday)",
+  "hours.days.friday": "Jummah (Friday)",
+  "hours.days.saturday": "Hafta (Saturday)",
+  "hours.days.sunday": "Itwar (Sunday)"
 }

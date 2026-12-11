@@ -82,5 +82,19 @@
   "order.confirmedOnline": "✅ تم استلام صورة إيصال الدفع للطلب رقم *#{{orderNumber}}*.\nالإجمالي: *{{total}}*\nيقوم مالك الفندق بمراجعة الدفع وسيتم التأكيد قريباً.\n\nاكتب 'القائمة' لبدء طلب جديد، أو 'إلغاء' إذا أردت إلغاء هذا الطلب.",
   "order.confirmedHelp": "طلبك رقم *#{{orderNumber}}* مسجل بالفعل. اكتب 'القائمة' لبدء طلب جديد، أو 'إلغاء' لإلغاء آخر طلب، أو 'موظف' للتحدث مع فريقنا.",
   "order.cancelledSuccess": "تم إلغاء الطلب رقم *#{{orderNumber}}*. اكتب 'القائمة' في أي وقت لطلب جديد.",
-  "order.cannotCancelContactHotel": "الطلب رقم *#{{orderNumber}}* أصبح في حالة {{status}} ولا يمكن إلغاؤه تلقائياً. يرجى التواصل مع الفندق أو كتابة 'موظف'."
+  "order.cannotCancelContactHotel": "الطلب رقم *#{{orderNumber}}* أصبح في حالة {{status}} ولا يمكن إلغاؤه تلقائياً. يرجى التواصل مع الفندق أو كتابة 'موظف'.",
+  "errors.spamBlocked": "لقد أرسلت رسائل كثيرة في وقت قصير. يرجى الانتظار {{minutes}} دقائق قبل إرسال رسالة أخرى.",
+  "session.idleReset": "انتهت مهلة جلستك السابقة بسبب عدم النشاط، لنبدأ من جديد.\n\n",
+  "hours.closed": "🕒 عذراً، *{{hotelName}}* مغلق حالياً ولا يمكن استقبال الطلبات الآن.\n\n{{nextOpenLine}}\n\n*ساعات العمل:*\n{{schedule}}",
+  "hours.nextOpenToday": "نفتح اليوم الساعة *{{time}}*.",
+  "hours.nextOpenDay": "نفتح يوم *{{day}}* الساعة *{{time}}*.",
+  "hours.nextOpenUnknown": "يرجى الاطلاع على ساعات العمل أدناه.",
+  "hours.dayClosed": "مغلق",
+  "hours.days.monday": "الاثنين",
+  "hours.days.tuesday": "الثلاثاء",
+  "hours.days.wednesday": "الأربعاء",
+  "hours.days.thursday": "الخميس",
+  "hours.days.friday": "الجمعة",
+  "hours.days.saturday": "السبت",
+  "hours.days.sunday": "الأحد"
 }

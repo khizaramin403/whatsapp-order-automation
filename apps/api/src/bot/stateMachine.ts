@@ -37,6 +37,7 @@ import {
   resolveTranslation,
 } from "./menuBuilder";
 import { detectBotCommand, normalizeBotInput } from "./normalize";
+import { buildClosedHotelMessage, evaluateOpeningHours } from "./openingHours";
 import {
   parseCartCommand,
   parseFreeTextOrder,
@@ -572,22 +573,62 @@ function proceedFromCartConfirm(input: BotTurnInput, activeLanguage: BotLanguage
   };
 }
 
+const IDLE_IN_PROGRESS_STATES = new Set<BotState>([
+  "CART",
+  "ORDER_TYPE",
+  "ADDRESS",
+  "PAYMENT_METHOD",
+  "AWAITING_SCREENSHOT",
+]);
+
+function hasInProgressOrderState(
+  state: BotState | null,
+  context: ConversationContext,
+  cartJson: unknown
+): boolean {
+  if (!state || state === "CONFIRMED" || state === "HUMAN") {
+    return false;
+  }
+  if (IDLE_IN_PROGRESS_STATES.has(state)) {
+    return true;
+  }
+  if (state === "MENU") {
+    const cart = parseCart(cartJson);
+    return cart.items.length > 0 || context.menuView === "items" || Boolean(context.pendingItemId);
+  }
+  return false;
+}
+
 /**
- * Pure, stateless WhatsApp bot state machine for Steps 4.3, 4.4 & 4.5:
+ * Pure, stateless WhatsApp bot state machine for Steps 4.3, 4.4, 4.5 & 4.6:
  * - Language selection & switching
  * - Multilingual menu categories, pagination, and free-text order parsing
  * - Cart summary, quantities, and editing
- * - Checkout: ORDER_TYPE (Delivery / Dine-in), ADDRESS (text, pin, or saved address),
- *   minimum order & delivery fee checks, PAYMENT_METHOD (COD / Online), AWAITING_SCREENSHOT,
- *   and post-CONFIRMED order cancellation while PENDING.
+ * - Checkout: ORDER_TYPE, ADDRESS, minimum order & delivery fee checks, PAYMENT_METHOD, AWAITING_SCREENSHOT
+ * - Opening hours check, HUMAN takeover & expiry, and idle session reset
  */
 export function processBotTurn(input: BotTurnInput): BotStepResult {
+  const result = executeBotTurn(input);
   const now = input.now ?? new Date();
-  const context = parseContext(input.conversation?.context_json);
-  const currentState = asValidBotState(input.conversation?.state);
+  const humanUntil = input.conversation?.human_until ?? null;
+  const humanExpired =
+    input.conversation?.state === "HUMAN" &&
+    humanUntil !== null &&
+    humanUntil.getTime() <= now.getTime();
+
+  if (humanExpired && result.setHumanUntil === undefined) {
+    return { ...result, setHumanUntil: null };
+  }
+  return result;
+}
+
+function executeBotTurn(input: BotTurnInput): BotStepResult {
+  const now = input.now ?? new Date();
+  const rawContext = parseContext(input.conversation?.context_json);
+  const rawState = asValidBotState(input.conversation?.state);
   const customerHasLanguage =
     Boolean(input.customer.language && input.customer.language.trim().length > 0) &&
-    (Boolean(input.conversation) || context.languageSelected === true);
+    (Boolean(input.conversation) || rawContext.languageSelected === true);
 
   const activeLanguage = normalizeBotLanguage(
     input.customer.language || input.hotel.default_language
@@ -596,8 +637,8 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
   // Ignore unsupported message types (stickers, reactions, audio, video, etc.) without crashing
   if (!SUPPORTED_INBOUND_TYPES.has(input.inbound.type)) {
     return {
-      nextState: currentState ?? (customerHasLanguage ? "MENU" : "LANGUAGE"),
-      nextContext: context,
+      nextState: rawState ?? (customerHasLanguage ? "MENU" : "LANGUAGE"),
+      nextContext: rawContext,
       nextCart: input.conversation?.cart_json ?? null,
       outboundActions: [],
     };
@@ -606,10 +647,39 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
   const interactiveId = input.inbound.interactive?.id;
   const textBody = input.inbound.text;
   const globalCommand = detectBotCommand(textBody);
+  const hoursStatus = evaluateOpeningHours(input.hotel.open_hours, input.hotel.timezone, now);
 
-  // While in HUMAN state, stay silent unless the customer explicitly sends Cancel
-  if (currentState === "HUMAN") {
+  // Human takeover check: stay silent while human_until is in the future (unless customer exits via menu/bot/cancel)
+  const humanUntil = input.conversation?.human_until ?? null;
+  const isHumanState = rawState === "HUMAN";
+  const hasFutureHumanUntil = humanUntil !== null && humanUntil.getTime() > now.getTime();
+  const hasExpiredHumanUntil = humanUntil !== null && humanUntil.getTime() <= now.getTime();
+  const isHumanTakeoverActive = hasFutureHumanUntil || (isHumanState && humanUntil === null);
+  const humanExpired = isHumanState && hasExpiredHumanUntil;
+
+  if (isHumanTakeoverActive) {
     if (interactiveId === BOT_COMMAND_IDS.CMD_CANCEL || globalCommand === "cancel") {
+      if (!hoursStatus.isOpen) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: customerHasLanguage ? "MENU" : "LANGUAGE",
+          nextContext: { languageSelected: customerHasLanguage },
+          nextCart: null,
+          setHumanUntil: null,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: buildClosedHotelMessage({
+                lang: activeLanguage,
+                hotelName: input.hotel.name,
+                openHours: input.hotel.open_hours,
+                status: hoursStatus,
+              }),
+            },
+          ],
+        };
+      }
+
       if (!customerHasLanguage) {
         return {
           markReadWaMessageId: input.inbound.waMessageId,
@@ -641,12 +711,137 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       };
     }
 
+    if (globalCommand === "menu" || globalCommand === "bot") {
+      if (!hoursStatus.isOpen) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: customerHasLanguage ? "MENU" : "LANGUAGE",
+          nextContext: { languageSelected: customerHasLanguage, menuView: "categories", categoryPageOffset: 0 },
+          nextCart: input.conversation?.cart_json ?? null,
+          setHumanUntil: null,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: buildClosedHotelMessage({
+                lang: activeLanguage,
+                hotelName: input.hotel.name,
+                openHours: input.hotel.open_hours,
+                status: hoursStatus,
+              }),
+            },
+          ],
+        };
+      }
+
+      if (!customerHasLanguage) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "LANGUAGE",
+          nextContext: { languageSelected: false },
+          nextCart: input.conversation?.cart_json ?? null,
+          setHumanUntil: null,
+          outboundActions: [buildLanguagePromptAction(input.hotel.name, activeLanguage)],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "MENU",
+        nextContext: {
+          languageSelected: true,
+          menuView: "categories",
+          categoryPageOffset: 0,
+        },
+        nextCart: input.conversation?.cart_json ?? null,
+        setHumanUntil: null,
+        outboundActions: [buildCategoriesListAction(input.menu.categories, activeLanguage, 0)],
+      };
+    }
+
     return {
-      markReadWaMessageId: input.inbound.waMessageId,
       nextState: "HUMAN",
-      nextContext: context,
+      nextContext: rawContext,
       nextCart: input.conversation?.cart_json ?? null,
       outboundActions: [],
+    };
+  }
+
+  // If human_until has expired, resume at MENU (or LANGUAGE) and clear human_until via processBotTurn wrapper
+  const currentState: BotState | null = humanExpired
+    ? customerHasLanguage
+      ? "MENU"
+      : "LANGUAGE"
+    : rawState;
+  const context: ConversationContext = humanExpired
+    ? {
+        ...rawContext,
+        languageSelected: customerHasLanguage,
+        menuView: "categories",
+        categoryPageOffset: 0,
+      }
+    : rawContext;
+
+  // Opening hours gate: when closed, do not advance order steps; reply with hours & next open time
+  if (!hoursStatus.isOpen) {
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: currentState ?? (customerHasLanguage ? "MENU" : "LANGUAGE"),
+      nextContext: context,
+      nextCart: input.conversation?.cart_json ?? null,
+      ...(humanExpired ? { setHumanUntil: null } : {}),
+      outboundActions: [
+        {
+          type: "send_text",
+          body: buildClosedHotelMessage({
+            lang: activeLanguage,
+            hotelName: input.hotel.name,
+            openHours: input.hotel.open_hours,
+            status: hoursStatus,
+          }),
+        },
+      ],
+    };
+  }
+
+  // Idle session reset: reset stale in-progress orders after inactivity without touching CONFIRMED carts
+  const updatedAt = input.conversation?.updated_at;
+  if (
+    updatedAt &&
+    now.getTime() - updatedAt.getTime() > BOT_LIMITS.IDLE_RESET_MS &&
+    hasInProgressOrderState(currentState, context, input.conversation?.cart_json)
+  ) {
+    if (!customerHasLanguage) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "LANGUAGE",
+        nextContext: { languageSelected: false },
+        nextCart: null,
+        ...(humanExpired ? { setHumanUntil: null } : {}),
+        outboundActions: [
+          { type: "send_text", body: t(activeLanguage, "session.idleReset").trim() },
+          buildLanguagePromptAction(input.hotel.name, activeLanguage),
+        ],
+      };
+    }
+
+    const welcomeText = getHotelBotOverrideText(activeLanguage, "welcome", input.hotel);
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "MENU",
+      nextContext: {
+        languageSelected: true,
+        menuView: "categories",
+        categoryPageOffset: 0,
+      },
+      nextCart: null,
+      ...(humanExpired ? { setHumanUntil: null } : {}),
+      outboundActions: [
+        {
+          type: "send_text",
+          body: `${t(activeLanguage, "session.idleReset")}${welcomeText}`,
+        },
+        buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+      ],
     };
   }
 
@@ -704,7 +899,7 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
         markReadWaMessageId: input.inbound.waMessageId,
         nextState: "CONFIRMED",
         nextContext: context,
-        nextCart: null,
+        nextCart: input.conversation?.cart_json ?? null,
         outboundActions: [
           {
             type: "send_text",
@@ -1798,7 +1993,7 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       markReadWaMessageId: input.inbound.waMessageId,
       nextState: "CONFIRMED",
       nextContext: context,
-      nextCart: null,
+      nextCart: input.conversation?.cart_json ?? null,
       outboundActions: [
         {
           type: "send_text",

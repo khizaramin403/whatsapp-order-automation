@@ -5,7 +5,9 @@ import {
   WhatsappRepository,
   RestaurantByPhoneResult,
 } from "../repositories/whatsapp.repository";
+import { botRepository, BotRepository } from "../repositories/bot.repository";
 import * as whatsappQueue from "../queues/whatsapp.queue";
+import { BOT_LIMITS } from "../bot/constants";
 import { verifyWhatsappSignature } from "../whatsapp/signature";
 import { parseWhatsappWebhookPayload } from "../whatsapp/webhook.parser";
 import { AppError } from "../utils/errors";
@@ -17,10 +19,14 @@ export interface WebhookProcessResult {
   duplicates: number;
   ignoredUnknownHotel: number;
   statusesReceived: number;
+  echoesProcessed: number;
 }
 
 export class WhatsappWebhookService {
-  constructor(private readonly repository: WhatsappRepository = whatsappRepository) {}
+  constructor(
+    private readonly repository: WhatsappRepository = whatsappRepository,
+    private readonly botRepo: BotRepository = botRepository
+  ) {}
 
   verifySubscription(
     mode: string | undefined,
@@ -140,11 +146,78 @@ export class WhatsappWebhookService {
       processed += 1;
     }
 
+    let echoesProcessed = 0;
+
+    for (const echo of parsed.echoes) {
+      let whatsappConfig = hotelCache.get(echo.phoneNumberId);
+      if (whatsappConfig === undefined) {
+        whatsappConfig = await this.repository.findRestaurantByPhoneNumberId(echo.phoneNumberId);
+        hotelCache.set(echo.phoneNumberId, whatsappConfig);
+      }
+
+      if (!whatsappConfig || !whatsappConfig.restaurant.is_active) {
+        logger.warn(
+          {
+            phoneNumberId: echo.phoneNumberId,
+            waMessageId: echo.waMessageId,
+            to: maskPhone(echo.toPhone),
+          },
+          "Received WhatsApp echo for unknown or inactive phone_number_id"
+        );
+        ignoredUnknownHotel += 1;
+        continue;
+      }
+
+      const restaurantId = whatsappConfig.restaurant_id;
+      const customer = await this.repository.upsertCustomerForEcho(
+        restaurantId,
+        echo.toPhone,
+        echo.customerName,
+        whatsappConfig.restaurant.default_language
+      );
+
+      const insertResult = await this.repository.createEchoMessageIfNotExists({
+        restaurantId,
+        customerId: customer.id,
+        waMessageId: echo.waMessageId,
+        type: echo.type,
+        body: echo.body,
+      });
+
+      if (!insertResult.created) {
+        logger.debug(
+          {
+            restaurantId,
+            waMessageId: echo.waMessageId,
+          },
+          "Duplicate WhatsApp echo ignored"
+        );
+        duplicates += 1;
+        continue;
+      }
+
+      const humanUntil = new Date(Date.now() + BOT_LIMITS.HUMAN_HANDOFF_DURATION_MS);
+      await this.botRepo.setHumanTakeover(restaurantId, customer.id, humanUntil);
+
+      logger.info(
+        {
+          restaurantId,
+          customerId: customer.id,
+          to: maskPhone(echo.toPhone),
+          humanUntil: humanUntil.toISOString(),
+        },
+        "Coexistence echo received; conversation paused for human takeover"
+      );
+
+      echoesProcessed += 1;
+    }
+
     return {
       processed,
       duplicates,
       ignoredUnknownHotel,
       statusesReceived: parsed.statuses.length,
+      echoesProcessed,
     };
   }
 }

@@ -82,5 +82,19 @@
   "order.confirmedOnline": "✅ Payment screenshot received for Order *#{{orderNumber}}*.\nTotal: *{{total}}*\nThe hotel owner is checking your payment and will confirm shortly.\n\nType 'menu' to start a new order, or 'cancel' if you need to cancel this order.",
   "order.confirmedHelp": "Your order *#{{orderNumber}}* is already placed. Type 'menu' to start a new order, 'cancel' to cancel your last order, or 'agent' to talk to staff.",
   "order.cancelledSuccess": "Order *#{{orderNumber}}* has been cancelled. Type 'menu' anytime to start a new order.",
-  "order.cannotCancelContactHotel": "Order *#{{orderNumber}}* has already been {{status}} and cannot be cancelled automatically. Please contact the hotel or type 'agent' to talk to our staff."
+  "order.cannotCancelContactHotel": "Order *#{{orderNumber}}* has already been {{status}} and cannot be cancelled automatically. Please contact the hotel or type 'agent' to talk to our staff.",
+  "errors.spamBlocked": "You have sent too many messages in a short time. Please wait {{minutes}} minutes before messaging again.",
+  "session.idleReset": "Your previous session expired due to inactivity, so let's start fresh.\n\n",
+  "hours.closed": "🕒 Sorry, *{{hotelName}}* is currently closed and cannot take orders right now.\n\n{{nextOpenLine}}\n\n*Opening Hours:*\n{{schedule}}",
+  "hours.nextOpenToday": "We open again today at *{{time}}*.",
+  "hours.nextOpenDay": "We open next on *{{day}}* at *{{time}}*.",
+  "hours.nextOpenUnknown": "Please check our opening hours below.",
+  "hours.dayClosed": "Closed",
+  "hours.days.monday": "Monday",
+  "hours.days.tuesday": "Tuesday",
+  "hours.days.wednesday": "Wednesday",
+  "hours.days.thursday": "Thursday",
+  "hours.days.friday": "Friday",
+  "hours.days.saturday": "Saturday",
+  "hours.days.sunday": "Sunday"
 }

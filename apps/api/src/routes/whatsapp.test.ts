@@ -80,6 +80,9 @@ describe("WhatsApp Webhook & Storage", () => {
       });
     }
     if (createdTestPhones.length > 0) {
+      await prisma.conversation.deleteMany({
+        where: { customer: { phone: { in: createdTestPhones } } },
+      });
       await prisma.customer.deleteMany({
         where: { phone: { in: createdTestPhones } },
       });
@@ -566,6 +569,99 @@ describe("WhatsApp Webhook & Storage", () => {
         waMessageId,
       });
       await job?.remove();
+    });
+
+    it("handles Coexistence smb_message_echoes webhook by storing outbound echo and setting HUMAN takeover without enqueueing bot work", async () => {
+      const enqueueSpy = vi.spyOn(whatsappQueue, "enqueueInboundMessage").mockResolvedValue();
+      const echoWaId = `wamid.echo.${crypto.randomUUID()}`;
+      const customerRawPhone = "923008889901";
+      const customerE164 = "+923008889901";
+      createdWaMessageIds.push(echoWaId);
+      createdTestPhones.push(customerE164);
+
+      const rawBody = JSON.stringify({
+        object: "whatsapp_business_account",
+        entry: [
+          {
+            id: "waba_test_id",
+            changes: [
+              {
+                field: "smb_message_echoes",
+                value: {
+                  messaging_product: "whatsapp",
+                  metadata: {
+                    display_phone_number: "923000000000",
+                    phone_number_id: FIXTURE_HOTEL_A.whatsapp.phone_number_id,
+                  },
+                  message_echoes: [
+                    {
+                      from: "923000000000",
+                      to: customerRawPhone,
+                      id: echoWaId,
+                      timestamp: String(Math.floor(Date.now() / 1000)),
+                      type: "text",
+                      text: { body: "Hi, the hotel owner is handling your order personally." },
+                    },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      const signature = signWhatsappPayload(rawBody, env.WA_APP_SECRET);
+
+      await request(app)
+        .post("/api/v1/webhooks/whatsapp")
+        .set("Content-Type", "application/json")
+        .set("X-Hub-Signature-256", signature)
+        .send(rawBody)
+        .expect(200);
+
+      // Owner echoes must NEVER enqueue an inbound bot job
+      expect(enqueueSpy).not.toHaveBeenCalled();
+
+      const customer = await prisma.customer.findUnique({
+        where: {
+          restaurant_id_phone: {
+            restaurant_id: FIXTURE_HOTEL_A.id,
+            phone: customerE164,
+          },
+        },
+      });
+      expect(customer).not.toBeNull();
+      // Echo alone must not fake an inbound customer window
+      expect(customer!.last_inbound_at).toBeNull();
+
+      const storedEcho = await prisma.message.findUnique({
+        where: { wa_message_id: echoWaId },
+      });
+      expect(storedEcho).not.toBeNull();
+      expect(storedEcho!.direction).toBe("outbound");
+      expect(storedEcho!.body).toBe("Hi, the hotel owner is handling your order personally.");
+
+      const conv = await prisma.conversation.findFirst({
+        where: {
+          restaurant_id: FIXTURE_HOTEL_A.id,
+          customer_id: customer!.id,
+        },
+      });
+      expect(conv).not.toBeNull();
+      expect(conv!.state).toBe("HUMAN");
+      expect(conv!.human_until).not.toBeNull();
+      expect(conv!.human_until!.getTime()).toBeGreaterThan(Date.now() + 60 * 60 * 1000);
+
+      // Duplicate echo delivery is ignored cleanly
+      await request(app)
+        .post("/api/v1/webhooks/whatsapp")
+        .set("Content-Type", "application/json")
+        .set("X-Hub-Signature-256", signature)
+        .send(rawBody)
+        .expect(200);
+
+      const count = await prisma.message.count({ where: { wa_message_id: echoWaId } });
+      expect(count).toBe(1);
     });
   });
 

@@ -35,7 +35,7 @@ export function normalizeBotInput(input: string | null | undefined): string {
   return out;
 }
 
-export type BotGlobalCommand = "language" | "menu" | "cancel" | "agent";
+export type BotGlobalCommand = "language" | "menu" | "cancel" | "agent" | "bot";
 
 function buildCommandSet(words: string[]): Set<string> {
   return new Set(words.map((w) => normalizeBotInput(w)).filter(Boolean));
@@ -99,6 +99,15 @@ const AGENT_COMMANDS = buildCommandSet([
   "بشري",
 ]);
 
+const BOT_COMMANDS = buildCommandSet([
+  "bot",
+  "resume bot",
+  "bot wapas",
+  "بوت",
+  "روبوت",
+  "العودة للبوت",
+]);
+
 export function detectBotCommand(rawText: string | null | undefined): BotGlobalCommand | null {
   const normalized = normalizeBotInput(rawText);
   if (!normalized) return null;
@@ -107,6 +116,7 @@ export function detectBotCommand(rawText: string | null | undefined): BotGlobalC
   if (AGENT_COMMANDS.has(normalized)) return "agent";
   if (LANGUAGE_COMMANDS.has(normalized)) return "language";
   if (MENU_COMMANDS.has(normalized)) return "menu";
+  if (BOT_COMMANDS.has(normalized)) return "bot";
 
   return null;
 }

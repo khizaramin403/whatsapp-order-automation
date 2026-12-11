@@ -56,6 +56,12 @@ const envSchema = z
     WA_PHONE_NUMBER_ID: z.string().optional(),
     WA_BUSINESS_ACCOUNT_ID: z.string().optional(),
     WA_ACCESS_TOKEN: z.string().optional(),
+
+    // Bot Safeguards (Step 4.6)
+    BOT_HUMAN_TAKEOVER_HOURS: z.coerce.number().positive().default(2),
+    BOT_IDLE_RESET_HOURS: z.coerce.number().positive().default(2),
+    BOT_SPAM_MAX_PER_MIN: z.coerce.number().int().positive().default(20),
+    BOT_SPAM_BLOCK_MINUTES: z.coerce.number().positive().default(10),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {

@@ -1,5 +1,7 @@
+import type { Redis } from "ioredis";
 import { formatMoney } from "@app/shared";
 import { OrderType, PaymentMethod } from "@prisma/client";
+import { redis } from "../config/redis";
 import { BotRepository, botRepository } from "../repositories/bot.repository";
 import { OrderRepository, orderRepository } from "../repositories/order.repository";
 import {
@@ -22,6 +24,7 @@ import {
   normalizeProofMimeType,
 } from "./constants";
 import { normalizeBotLanguage, t } from "./i18n";
+import { checkCustomerSpamLimit } from "./spamLimiter";
 import { processBotTurn } from "./stateMachine";
 import type {
   BotOutboundAction,
@@ -225,6 +228,9 @@ export interface BotRunnerDeps {
   storage?: IStorageProvider;
   whatsappClient?: IWhatsappClient;
   dispatchAction?: BotActionDispatcher;
+  spamRedis?: Redis;
+  spamMaxPerMin?: number;
+  spamBlockMinutes?: number;
 }
 
 export async function handleInboundMessage(
@@ -254,6 +260,61 @@ export async function handleInboundMessage(
       "Skipping bot turn: customer or hotel not found"
     );
     return null;
+  }
+
+  const spamMaxPerMin = deps.spamMaxPerMin ?? BOT_LIMITS.SPAM_MAX_MESSAGES_PER_MIN;
+  const spamBlockMinutes = deps.spamBlockMinutes ?? BOT_LIMITS.SPAM_BLOCK_MINUTES;
+  const spamClient = deps.spamRedis ?? redis;
+
+  try {
+    if (spamClient.status === "wait") {
+      await spamClient.connect();
+    }
+
+    const spamResult = await checkCustomerSpamLimit(
+      spamClient,
+      restaurantId,
+      customerId,
+      spamMaxPerMin,
+      spamBlockMinutes
+    );
+
+    if (spamResult.status === "blocked_silent") {
+      logger.debug(
+        { restaurantId, customerId, messageId: jobData.messageId },
+        "Ignoring inbound WhatsApp message during active customer spam block"
+      );
+      return null;
+    }
+
+    if (spamResult.status === "newly_blocked") {
+      const lang = normalizeBotLanguage(customer.language || hotel.default_language);
+      logger.warn(
+        { restaurantId, customerId, count: spamResult.count, blockMinutes: spamBlockMinutes },
+        "Customer spam threshold exceeded; temporarily blocking customer"
+      );
+      await dispatchAction(
+        {
+          type: "send_text",
+          body: t(lang, "errors.spamBlocked", { minutes: spamBlockMinutes }),
+        },
+        {
+          restaurantId,
+          customerId,
+          customerPhone: customer.phone,
+          lastInboundAt: customer.last_inbound_at,
+        }
+      );
+      return null;
+    }
+  } catch (err) {
+    if (deps.spamRedis) {
+      throw err;
+    }
+    logger.warn(
+      { restaurantId, customerId, errorMessage: (err as Error).message },
+      "Redis unavailable for spam check; proceeding without spam block"
+    );
   }
 
   let lastOrder: { id: string; number: string; status: string } | null = null;

@@ -46,6 +46,8 @@ export interface BotHotelSettings extends HotelBotOverrides {
   id: string;
   currency: string;
   default_language: string;
+  timezone?: string;
+  open_hours?: unknown;
   delivery_fee?: number;
   minimum_order?: number;
   delivery_area?: string | null;
@@ -136,6 +138,7 @@ export interface BotTurnInput {
     cart_json: unknown;
     context_json: unknown;
     human_until: Date | null;
+    updated_at?: Date;
   } | null;
   lastOrder?: {
     id: string;

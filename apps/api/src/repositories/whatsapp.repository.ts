@@ -168,6 +168,40 @@ export class WhatsappRepository {
     });
   }
 
+  /**
+   * Upserts a customer when an owner-originated Coexistence echo arrives,
+   * without touching last_inbound_at (only customer inbound messages open the 24h window).
+   */
+  async upsertCustomerForEcho(
+    restaurantId: string,
+    phone: string,
+    name: string | null,
+    defaultLanguage = "en"
+  ): Promise<Customer> {
+    this.assertRestaurantId(restaurantId);
+
+    const displayName = name && name.trim().length > 0 ? name.trim() : "WhatsApp Customer";
+
+    return prisma.customer.upsert({
+      where: {
+        restaurant_id_phone: {
+          restaurant_id: restaurantId,
+          phone,
+        },
+      },
+      create: {
+        restaurant_id: restaurantId,
+        phone,
+        name: displayName,
+        language: defaultLanguage || "en",
+        last_inbound_at: null,
+      },
+      update: {
+        ...(name && name.trim().length > 0 ? { name: name.trim() } : {}),
+      },
+    });
+  }
+
   async findCustomerForOutbound(
     restaurantId: string,
     customerId: string
@@ -191,6 +225,22 @@ export class WhatsappRepository {
   async createInboundMessageIfNotExists(
     input: CreateInboundMessageInput
   ): Promise<CreateInboundMessageResult> {
+    return this.createMessageIfNotExists(input, "inbound");
+  }
+
+  /**
+   * Stores an owner-originated Coexistence echo message as outbound, ignoring duplicates.
+   */
+  async createEchoMessageIfNotExists(
+    input: CreateOutboundMessageInput
+  ): Promise<CreateInboundMessageResult> {
+    return this.createMessageIfNotExists(input, "outbound");
+  }
+
+  private async createMessageIfNotExists(
+    input: CreateInboundMessageInput,
+    direction: "inbound" | "outbound"
+  ): Promise<CreateInboundMessageResult> {
     this.assertRestaurantId(input.restaurantId);
 
     try {
@@ -199,7 +249,7 @@ export class WhatsappRepository {
           restaurant_id: input.restaurantId,
           customer_id: input.customerId,
           wa_message_id: input.waMessageId,
-          direction: "inbound",
+          direction,
           type: input.type,
           body: input.body,
         },

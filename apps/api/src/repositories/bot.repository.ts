@@ -30,6 +30,7 @@ export interface BotConversationRecord {
   cart_json: unknown;
   context_json: unknown;
   human_until: Date | null;
+  updated_at: Date;
 }
 
 export class BotRepository {
@@ -99,6 +100,63 @@ export class BotRepository {
         cart_json: true,
         context_json: true,
         human_until: true,
+        updated_at: true,
+      },
+    });
+  }
+
+  /**
+   * Transitions a customer's conversation into HUMAN takeover mode until humanUntil,
+   * preserving any existing cart and context. Used by Coexistence echo handling.
+   */
+  async setHumanTakeover(
+    restaurantId: string,
+    customerId: string,
+    humanUntil: Date
+  ): Promise<BotConversationRecord> {
+    this.assertRestaurantId(restaurantId);
+
+    const existing = await this.findConversationForBot(restaurantId, customerId);
+    if (existing) {
+      return prisma.conversation.update({
+        where: {
+          id: existing.id,
+          restaurant_id: restaurantId,
+        },
+        data: {
+          state: "HUMAN",
+          human_until: humanUntil,
+        },
+        select: {
+          id: true,
+          restaurant_id: true,
+          customer_id: true,
+          state: true,
+          cart_json: true,
+          context_json: true,
+          human_until: true,
+          updated_at: true,
+        },
+      });
+    }
+
+    return prisma.conversation.create({
+      data: {
+        restaurant_id: restaurantId,
+        customer_id: customerId,
+        state: "HUMAN",
+        human_until: humanUntil,
+        context_json: {},
+      },
+      select: {
+        id: true,
+        restaurant_id: true,
+        customer_id: true,
+        state: true,
+        cart_json: true,
+        context_json: true,
+        human_until: true,
+        updated_at: true,
       },
     });
   }
@@ -152,6 +210,7 @@ export class BotRepository {
             cart_json: true,
             context_json: true,
             human_until: true,
+            updated_at: true,
           },
         });
       }
@@ -173,6 +232,7 @@ export class BotRepository {
           cart_json: true,
           context_json: true,
           human_until: true,
+          updated_at: true,
         },
       });
     });
@@ -183,7 +243,7 @@ export class BotRepository {
 
     const cacheKey = `cache:settings:${restaurantId}`;
     const cached = await CacheService.get<BotHotelSettings>(cacheKey);
-    if (cached) {
+    if (cached && "timezone" in cached && "open_hours" in cached) {
       return cached;
     }
 
@@ -194,6 +254,8 @@ export class BotRepository {
         name: true,
         currency: true,
         default_language: true,
+        timezone: true,
+        open_hours: true,
         delivery_fee: true,
         minimum_order: true,
         delivery_area: true,
