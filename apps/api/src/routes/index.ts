@@ -5,6 +5,7 @@ import { menuRouter } from "./menu.routes";
 import { teamRouter } from "./team.routes";
 import { settingsRouter } from "./settings.routes";
 import { analyticsRouter } from "./analytics.routes";
+import { webhookRouter } from "./webhook.routes";
 
 export const apiV1Router = Router();
 
@@ -36,5 +37,8 @@ apiV1Router.use("/settings", settingsRouter);
 
 // Analytics routes (/api/v1/analytics)
 apiV1Router.use("/analytics", analyticsRouter);
+
+// Webhook routes (/api/v1/webhooks)
+apiV1Router.use("/webhooks", webhookRouter);
 
 export default apiV1Router;

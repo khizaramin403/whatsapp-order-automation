@@ -26,6 +26,15 @@ app.use(
   })
 );
 
+// Raw body parser ONLY for WhatsApp webhook POST before JSON parser
+app.post(
+  "/api/v1/webhooks/whatsapp",
+  express.raw({
+    type: ["application/json", "text/plain", "*/*"],
+    limit: "2mb",
+  })
+);
+
 // Body and cookie parsers
 app.use(express.json());
 app.use(cookieParser());

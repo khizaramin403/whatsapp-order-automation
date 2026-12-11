@@ -3,9 +3,10 @@
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "scripts": {
-    "dev": "concurrently -k -p \"[{name}]\" -n \"web,api\" -c \"cyan,magenta\" \"pnpm run dev:web\" \"pnpm run dev:api\"",
+    "dev": "concurrently -k -p \"[{name}]\" -n \"web,api,worker\" -c \"cyan,magenta,yellow\" \"pnpm run dev:web\" \"pnpm run dev:api\" \"pnpm run dev:worker\"",
     "dev:web": "pnpm --filter @app/web dev",
     "dev:api": "pnpm --filter @app/api dev",
+    "dev:worker": "pnpm --filter @app/api worker",
     "build": "pnpm -r run build",
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",

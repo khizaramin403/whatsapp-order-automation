@@ -17,29 +17,62 @@ const envSchema = z
     REFRESH_TOKEN_DAYS: z.coerce.number().int().min(7).max(30).default(14),
     REFRESH_TOKEN_COOKIE_NAME: z.string().default("refreshToken"),
     COOKIE_DOMAIN: z.string().optional(),
+
+    // WhatsApp Cloud API
+    WA_APP_SECRET: z.string().min(1).default("dev_wa_app_secret_change_me"),
+    WA_VERIFY_TOKEN: z.string().min(1).default("dev_wa_verify_token_change_me"),
+    WA_API_VERSION: z
+      .string()
+      .regex(/^v\d+\.\d+$/, "WA_API_VERSION must match Meta Graph API format (e.g. v27.0)")
+      .default("v27.0"),
+    WA_GRAPH_BASE_URL: z
+      .string()
+      .url("WA_GRAPH_BASE_URL must be a valid URL")
+      .default("https://graph.facebook.com"),
   })
-  .refine(
-    (data) => {
-      if (data.NODE_ENV === "production") {
-        if (!data.JWT_SECRET || data.JWT_SECRET.length < 32) {
-          return false;
-        }
-        if (
-          data.JWT_SECRET.includes("dev_jwt_secret") ||
-          data.JWT_SECRET.includes("change_me") ||
-          data.JWT_SECRET.toLowerCase() === "secret"
-        ) {
-          return false;
-        }
+  .superRefine((data, ctx) => {
+    if (data.NODE_ENV === "production") {
+      if (
+        !data.JWT_SECRET ||
+        data.JWT_SECRET.length < 32 ||
+        data.JWT_SECRET.includes("dev_jwt_secret") ||
+        data.JWT_SECRET.includes("change_me") ||
+        data.JWT_SECRET.toLowerCase() === "secret"
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "In production, JWT_SECRET must be at least 32 characters long and cannot use a default development secret",
+          path: ["JWT_SECRET"],
+        });
       }
-      return true;
-    },
-    {
-      message:
-        "In production, JWT_SECRET must be at least 32 characters long and cannot use a default development secret",
-      path: ["JWT_SECRET"],
+
+      if (
+        !data.WA_APP_SECRET ||
+        data.WA_APP_SECRET.includes("dev_wa_app_secret") ||
+        data.WA_APP_SECRET.includes("change_me")
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "In production, WA_APP_SECRET must be configured and cannot use a development default",
+          path: ["WA_APP_SECRET"],
+        });
+      }
+
+      if (
+        !data.WA_VERIFY_TOKEN ||
+        data.WA_VERIFY_TOKEN.includes("dev_wa_verify_token") ||
+        data.WA_VERIFY_TOKEN.includes("change_me")
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "In production, WA_VERIFY_TOKEN must be configured and cannot use a development default",
+          path: ["WA_VERIFY_TOKEN"],
+        });
+      }
     }
-  );
+  });
 
 const parsed = envSchema.safeParse(process.env);
 
