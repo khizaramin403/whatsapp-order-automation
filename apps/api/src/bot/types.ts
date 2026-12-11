@@ -48,12 +48,26 @@ export interface BotHotelSettings extends HotelBotOverrides {
   default_language: string;
 }
 
+export interface BotCartItem {
+  menuItemId: string;
+  qty: number;
+}
+
+export interface BotCart {
+  items: BotCartItem[];
+}
+
 export interface ConversationContext {
   languageSelected?: boolean;
   menuView?: "categories" | "items";
   selectedCategoryId?: string;
   categoryPageOffset?: number;
   itemPageOffset?: number;
+  cartView?: "awaiting_qty" | "summary" | "edit" | "ambiguous";
+  pendingItemId?: string;
+  pendingQty?: number | null;
+  ambiguousCandidateIds?: string[];
+  ambiguousQuery?: string;
 }
 
 export interface InboundBotInput {

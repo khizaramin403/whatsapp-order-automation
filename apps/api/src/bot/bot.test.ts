@@ -1,7 +1,6 @@
 import crypto from "crypto";
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import { prisma } from "../config/prisma";
-import { FIXTURE_HOTEL_A } from "../test/multiTenantFixture";
 import type {
   IWhatsappClient,
   SendButtonsInput,
@@ -550,28 +549,68 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
   });
 
   describe("BotRunner DB persistence + Fake WhatsApp Client integration", () => {
+    const BOT_TEST_HOTEL_ID = "bbbbbbbb-bbbb-4000-8000-000000000001";
+    const BOT_TEST_PHONE_ID = `bot_test_wa_${Date.now()}`;
     const createdCustomerIds: string[] = [];
-    let originalTokenEnc: string;
 
     beforeEach(async () => {
-      const existing = await prisma.restaurantWhatsapp.findUniqueOrThrow({
-        where: { restaurant_id: FIXTURE_HOTEL_A.id },
+      await prisma.restaurant.upsert({
+        where: { id: BOT_TEST_HOTEL_ID },
+        create: {
+          id: BOT_TEST_HOTEL_ID,
+          name: "Bot Runner Test Hotel",
+          currency: "PKR",
+          timezone: "Asia/Karachi",
+          is_active: true,
+        },
+        update: { is_active: true },
       });
-      originalTokenEnc = existing.access_token_enc;
 
-      await prisma.restaurantWhatsapp.update({
-        where: { restaurant_id: FIXTURE_HOTEL_A.id },
-        data: { access_token_enc: encryptWhatsappToken("fake_test_access_token") },
+      await prisma.restaurantWhatsapp.upsert({
+        where: { restaurant_id: BOT_TEST_HOTEL_ID },
+        create: {
+          restaurant_id: BOT_TEST_HOTEL_ID,
+          phone_number_id: BOT_TEST_PHONE_ID,
+          waba_id: "waba_bot_test",
+          access_token_enc: encryptWhatsappToken("fake_test_access_token"),
+        },
+        update: {
+          phone_number_id: BOT_TEST_PHONE_ID,
+          access_token_enc: encryptWhatsappToken("fake_test_access_token"),
+        },
+      });
+
+      const catId = "bbbbbbbb-bbbb-4000-8000-000000000010";
+      await prisma.menuCategory.upsert({
+        where: { id: catId },
+        create: {
+          id: catId,
+          restaurant_id: BOT_TEST_HOTEL_ID,
+          sort_order: 1,
+        },
+        update: {},
+      });
+      await prisma.menuTranslation.upsert({
+        where: {
+          restaurant_id_entity_type_entity_id_language: {
+            restaurant_id: BOT_TEST_HOTEL_ID,
+            entity_type: "category",
+            entity_id: catId,
+            language: "en",
+          },
+        },
+        create: {
+          restaurant_id: BOT_TEST_HOTEL_ID,
+          entity_type: "category",
+          entity_id: catId,
+          language: "en",
+          name: "Bot Test Starters",
+        },
+        update: {},
       });
     });
 
     afterAll(async () => {
-      if (originalTokenEnc) {
-        await prisma.restaurantWhatsapp.update({
-          where: { restaurant_id: FIXTURE_HOTEL_A.id },
-          data: { access_token_enc: originalTokenEnc },
-        });
-      }
       if (createdCustomerIds.length > 0) {
         await prisma.conversation.deleteMany({
           where: { customer_id: { in: createdCustomerIds } },
@@ -580,13 +619,25 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
           where: { id: { in: createdCustomerIds } },
         });
       }
+      await prisma.menuTranslation.deleteMany({
+        where: { restaurant_id: BOT_TEST_HOTEL_ID },
+      });
+      await prisma.menuCategory.deleteMany({
+        where: { restaurant_id: BOT_TEST_HOTEL_ID },
+      });
+      await prisma.restaurantWhatsapp.deleteMany({
+        where: { restaurant_id: BOT_TEST_HOTEL_ID },
+      });
+      await prisma.restaurant.deleteMany({
+        where: { id: BOT_TEST_HOTEL_ID },
+      });
     });
 
     it("persists state in conversations and updates customers.language via BotRunner", async () => {
       const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
       const customer = await prisma.customer.create({
         data: {
-          restaurant_id: FIXTURE_HOTEL_A.id,
+          restaurant_id: BOT_TEST_HOTEL_ID,
           phone,
           name: "DB Bot Runner Customer",
           language: "en",
@@ -597,18 +648,18 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
 
       const { client, calls } = createFakeWhatsappClient();
       const dispatcher = createDirectClientDispatcher(client, {
-        phoneNumberId: FIXTURE_HOTEL_A.whatsapp.phone_number_id,
+        phoneNumberId: BOT_TEST_PHONE_ID,
         accessToken: "fake_test_access_token",
       });
 
       // Turn 1: First message -> asks language
       await handleInboundMessage(
         {
-          restaurantId: FIXTURE_HOTEL_A.id,
+          restaurantId: BOT_TEST_HOTEL_ID,
           customerId: customer.id,
           messageId: crypto.randomUUID(),
           waMessageId: `wamid.db.1.${Date.now()}`,
-          phoneNumberId: FIXTURE_HOTEL_A.whatsapp.phone_number_id,
+          phoneNumberId: BOT_TEST_PHONE_ID,
           messageType: "text",
           body: "Salam",
           receivedAt: new Date().toISOString(),
@@ -617,7 +668,7 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
       );
 
       let conv = await prisma.conversation.findFirst({
-        where: { restaurant_id: FIXTURE_HOTEL_A.id, customer_id: customer.id },
+        where: { restaurant_id: BOT_TEST_HOTEL_ID, customer_id: customer.id },
       });
       expect(conv?.state).toBe("LANGUAGE");
       expect(calls.markedRead).toHaveLength(1);
@@ -626,11 +677,11 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
       // Turn 2: Choose Arabic -> updates customers.language to 'ar', moves to MENU
       await handleInboundMessage(
         {
-          restaurantId: FIXTURE_HOTEL_A.id,
+          restaurantId: BOT_TEST_HOTEL_ID,
           customerId: customer.id,
           messageId: crypto.randomUUID(),
           waMessageId: `wamid.db.2.${Date.now()}`,
-          phoneNumberId: FIXTURE_HOTEL_A.whatsapp.phone_number_id,
+          phoneNumberId: BOT_TEST_PHONE_ID,
           messageType: "interactive",
           body: JSON.stringify({
             kind: "button_reply",
@@ -644,7 +695,7 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
 
       const updatedCust = await prisma.customer.findUnique({ where: { id: customer.id } });
       conv = await prisma.conversation.findFirst({
-        where: { restaurant_id: FIXTURE_HOTEL_A.id, customer_id: customer.id },
+        where: { restaurant_id: BOT_TEST_HOTEL_ID, customer_id: customer.id },
       });
 
       expect(updatedCust?.language).toBe("ar");

@@ -1,13 +1,16 @@
 import crypto from "crypto";
-import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { Queue } from "bullmq";
 import Redis from "ioredis";
 import { env } from "../config/env";
 import { prisma } from "../config/prisma";
 import { logger } from "../utils/logger";
-import { FIXTURE_HOTEL_A } from "../test/multiTenantFixture";
 import { IWhatsappClient } from "../whatsapp/client.interface";
-import { WhatsappPermanentError, WhatsappTokenError, WhatsappTransientError } from "../whatsapp/errors";
+import {
+  WhatsappPermanentError,
+  WhatsappTokenError,
+  WhatsappTransientError,
+} from "../whatsapp/errors";
 import { encryptWhatsappToken } from "../whatsapp/tokenCrypto";
 import { whatsappRepository } from "../repositories/whatsapp.repository";
 import { getBullMqConnectionOptions } from "./connection";
@@ -34,33 +37,46 @@ async function waitForCondition(
 }
 
 describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
+  const ISOLATED_HOTEL_ID = "aaaaaaaa-aaaa-4000-8000-000000000001";
+  const ISOLATED_PHONE_NUMBER_ID = `outbound_wa_${Date.now()}`;
   const REAL_TOKEN = "EAAB_REAL_OUTBOUND_SECRET_TOKEN_XYZ";
   const createdCustomerIds: string[] = [];
   const createdMessageIds: string[] = [];
   const redisClient = new Redis(env.REDIS_URL, { maxRetriesPerRequest: 3 });
 
-  let originalAccessTokenEnc: string;
-
-  beforeEach(async () => {
-    vi.restoreAllMocks();
-    const existing = await prisma.restaurantWhatsapp.findUniqueOrThrow({
-      where: { restaurant_id: FIXTURE_HOTEL_A.id },
+  beforeAll(async () => {
+    await prisma.restaurant.upsert({
+      where: { id: ISOLATED_HOTEL_ID },
+      create: {
+        id: ISOLATED_HOTEL_ID,
+        name: "Outbound Worker Test Hotel",
+        currency: "PKR",
+        timezone: "Asia/Karachi",
+        is_active: true,
+      },
+      update: { is_active: true },
     });
-    originalAccessTokenEnc = existing.access_token_enc;
 
-    await prisma.restaurantWhatsapp.update({
-      where: { restaurant_id: FIXTURE_HOTEL_A.id },
-      data: { access_token_enc: encryptWhatsappToken(REAL_TOKEN) },
+    await prisma.restaurantWhatsapp.upsert({
+      where: { restaurant_id: ISOLATED_HOTEL_ID },
+      create: {
+        restaurant_id: ISOLATED_HOTEL_ID,
+        phone_number_id: ISOLATED_PHONE_NUMBER_ID,
+        waba_id: "waba_outbound_test",
+        access_token_enc: encryptWhatsappToken(REAL_TOKEN),
+      },
+      update: {
+        phone_number_id: ISOLATED_PHONE_NUMBER_ID,
+        access_token_enc: encryptWhatsappToken(REAL_TOKEN),
+      },
     });
   });
 
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
   afterAll(async () => {
-    if (originalAccessTokenEnc) {
-      await prisma.restaurantWhatsapp.update({
-        where: { restaurant_id: FIXTURE_HOTEL_A.id },
-        data: { access_token_enc: originalAccessTokenEnc },
-      });
-    }
     if (createdMessageIds.length > 0) {
       await prisma.message.deleteMany({
         where: { id: { in: createdMessageIds } },
@@ -71,15 +87,25 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
         where: { id: { in: createdCustomerIds } },
       });
     }
+    await prisma.restaurantWhatsapp.deleteMany({
+      where: { restaurant_id: ISOLATED_HOTEL_ID },
+    });
+    await prisma.restaurant.deleteMany({
+      where: { id: ISOLATED_HOTEL_ID },
+    });
     if (redisClient.status !== "end" && redisClient.status !== "close") {
       await redisClient.quit();
     }
   });
 
+  function makeIsolatedQueueName(label: string): string {
+    return `whatsapp-outbound-test-${label}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  }
+
   it("records last_inbound_at on customer upsert and sends outbound text saving it to messages", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
     const customer = await whatsappRepository.upsertCustomerByPhone(
-      FIXTURE_HOTEL_A.id,
+      ISOLATED_HOTEL_ID,
       phone,
       "Outbound Happy Customer"
     );
@@ -98,16 +124,20 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
     const logSpyError = vi.spyOn(logger, "error");
     const logSpyInfo = vi.spyOn(logger, "info");
 
-    const queue = new Queue<WhatsappOutboundJobData>("whatsapp-outbound", {
+    const queueName = makeIsolatedQueueName("happy");
+    const queue = new Queue<WhatsappOutboundJobData>(queueName, {
       connection: getBullMqConnectionOptions(),
     });
-    const workerHandle = createWhatsappOutboundWorker({ whatsappClient: fakeClient });
+    const workerHandle = createWhatsappOutboundWorker({
+      queueName,
+      whatsappClient: fakeClient,
+    });
     await workerHandle.worker.waitUntilReady();
 
     try {
       const job = await queue.add(WHATSAPP_OUTBOUND_JOB, {
         kind: "text",
-        restaurantId: FIXTURE_HOTEL_A.id,
+        restaurantId: ISOLATED_HOTEL_ID,
         customerId: customer.id,
         body: "Order received!",
       });
@@ -119,7 +149,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
 
       expect(fakeClient.sendText).toHaveBeenCalledWith(
         expect.objectContaining({
-          phoneNumberId: FIXTURE_HOTEL_A.whatsapp.phone_number_id,
+          phoneNumberId: ISOLATED_PHONE_NUMBER_ID,
           accessToken: REAL_TOKEN,
           to: phone,
           body: "Order received!",
@@ -134,14 +164,13 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       expect(savedMsg?.direction).toBe("outbound");
       expect(savedMsg?.type).toBe("text");
       expect(savedMsg?.body).toBe("Order received!");
-      expect(savedMsg?.restaurant_id).toBe(FIXTURE_HOTEL_A.id);
+      expect(savedMsg?.restaurant_id).toBe(ISOLATED_HOTEL_ID);
 
       const allLogs = JSON.stringify([...logSpyInfo.mock.calls, ...logSpyError.mock.calls]);
       expect(allLogs).not.toContain(REAL_TOKEN);
-
-      await job.remove();
     } finally {
       await workerHandle.close();
+      await queue.obliterate({ force: true });
       await queue.close();
     }
   });
@@ -150,7 +179,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
     const closedDate = new Date(Date.now() - 25 * 60 * 60 * 1000);
     const customer = await whatsappRepository.upsertCustomerByPhone(
-      FIXTURE_HOTEL_A.id,
+      ISOLATED_HOTEL_ID,
       phone,
       "Closed Window Customer",
       "en",
@@ -166,16 +195,20 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       downloadMedia: vi.fn(),
     };
 
-    const queue = new Queue<WhatsappOutboundJobData>("whatsapp-outbound", {
+    const queueName = makeIsolatedQueueName("window");
+    const queue = new Queue<WhatsappOutboundJobData>(queueName, {
       connection: getBullMqConnectionOptions(),
     });
-    const workerHandle = createWhatsappOutboundWorker({ whatsappClient: fakeClient });
+    const workerHandle = createWhatsappOutboundWorker({
+      queueName,
+      whatsappClient: fakeClient,
+    });
     await workerHandle.worker.waitUntilReady();
 
     try {
       const job = await queue.add(WHATSAPP_OUTBOUND_JOB, {
         kind: "text",
-        restaurantId: FIXTURE_HOTEL_A.id,
+        restaurantId: ISOLATED_HOTEL_ID,
         customerId: customer.id,
         body: "Too late",
       });
@@ -189,9 +222,9 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
         where: { customer_id: customer.id },
       });
       expect(msgs).toHaveLength(0);
-      await job.remove();
     } finally {
       await workerHandle.close();
+      await queue.obliterate({ force: true });
       await queue.close();
     }
   });
@@ -199,7 +232,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
   it("retries on 5xx temporary error with backoff and succeeds on next attempt", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
     const customer = await whatsappRepository.upsertCustomerByPhone(
-      FIXTURE_HOTEL_A.id,
+      ISOLATED_HOTEL_ID,
       phone,
       "Retry Customer"
     );
@@ -219,10 +252,14 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       downloadMedia: vi.fn(),
     };
 
-    const queue = new Queue<WhatsappOutboundJobData>("whatsapp-outbound", {
+    const queueName = makeIsolatedQueueName("retry");
+    const queue = new Queue<WhatsappOutboundJobData>(queueName, {
       connection: getBullMqConnectionOptions(),
     });
-    const workerHandle = createWhatsappOutboundWorker({ whatsappClient: fakeClient });
+    const workerHandle = createWhatsappOutboundWorker({
+      queueName,
+      whatsappClient: fakeClient,
+    });
     await workerHandle.worker.waitUntilReady();
 
     try {
@@ -230,7 +267,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
         WHATSAPP_OUTBOUND_JOB,
         {
           kind: "text",
-          restaurantId: FIXTURE_HOTEL_A.id,
+          restaurantId: ISOLATED_HOTEL_ID,
           customerId: customer.id,
           body: "Retry test",
         },
@@ -249,9 +286,9 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       const saved = await prisma.message.findUnique({ where: { wa_message_id: waIdAfterRetry } });
       expect(saved).not.toBeNull();
       if (saved) createdMessageIds.push(saved.id);
-      await job.remove();
     } finally {
       await workerHandle.close();
+      await queue.obliterate({ force: true });
       await queue.close();
     }
   });
@@ -259,7 +296,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
   it("stops retrying immediately on invalid/expired token and logs clear error without exposing token", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
     const customer = await whatsappRepository.upsertCustomerByPhone(
-      FIXTURE_HOTEL_A.id,
+      ISOLATED_HOTEL_ID,
       phone,
       "Bad Token Customer"
     );
@@ -278,10 +315,14 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       downloadMedia: vi.fn(),
     };
 
-    const queue = new Queue<WhatsappOutboundJobData>("whatsapp-outbound", {
+    const queueName = makeIsolatedQueueName("badtoken");
+    const queue = new Queue<WhatsappOutboundJobData>(queueName, {
       connection: getBullMqConnectionOptions(),
     });
-    const workerHandle = createWhatsappOutboundWorker({ whatsappClient: fakeClient });
+    const workerHandle = createWhatsappOutboundWorker({
+      queueName,
+      whatsappClient: fakeClient,
+    });
     await workerHandle.worker.waitUntilReady();
 
     try {
@@ -289,7 +330,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
         WHATSAPP_OUTBOUND_JOB,
         {
           kind: "text",
-          restaurantId: FIXTURE_HOTEL_A.id,
+          restaurantId: ISOLATED_HOTEL_ID,
           customerId: customer.id,
           body: "Should not retry",
         },
@@ -304,18 +345,16 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
         return (await refreshed?.getState()) === "failed";
       });
 
-      // Must only execute ONCE (no retries!)
       expect(sendTextMock).toHaveBeenCalledTimes(1);
 
       const errorCallsJson = JSON.stringify(errorSpy.mock.calls);
       expect(errorCallsJson).toContain(
-        `WhatsApp token invalid or expired for hotel ${FIXTURE_HOTEL_A.id}`
+        `WhatsApp token invalid or expired for hotel ${ISOLATED_HOTEL_ID}`
       );
       expect(errorCallsJson).not.toContain(REAL_TOKEN);
-
-      await job.remove();
     } finally {
       await workerHandle.close();
+      await queue.obliterate({ force: true });
       await queue.close();
     }
   });
@@ -323,7 +362,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
   it("stops retrying immediately on permanent invalid recipient error", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
     const customer = await whatsappRepository.upsertCustomerByPhone(
-      FIXTURE_HOTEL_A.id,
+      ISOLATED_HOTEL_ID,
       phone,
       "Bad Recipient Customer"
     );
@@ -341,10 +380,14 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       downloadMedia: vi.fn(),
     };
 
-    const queue = new Queue<WhatsappOutboundJobData>("whatsapp-outbound", {
+    const queueName = makeIsolatedQueueName("badrecip");
+    const queue = new Queue<WhatsappOutboundJobData>(queueName, {
       connection: getBullMqConnectionOptions(),
     });
-    const workerHandle = createWhatsappOutboundWorker({ whatsappClient: fakeClient });
+    const workerHandle = createWhatsappOutboundWorker({
+      queueName,
+      whatsappClient: fakeClient,
+    });
     await workerHandle.worker.waitUntilReady();
 
     try {
@@ -352,7 +395,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
         WHATSAPP_OUTBOUND_JOB,
         {
           kind: "text",
-          restaurantId: FIXTURE_HOTEL_A.id,
+          restaurantId: ISOLATED_HOTEL_ID,
           customerId: customer.id,
           body: "Should fail once",
         },
@@ -368,9 +411,9 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       });
 
       expect(sendTextMock).toHaveBeenCalledTimes(1);
-      await job.remove();
     } finally {
       await workerHandle.close();
+      await queue.obliterate({ force: true });
       await queue.close();
     }
   });

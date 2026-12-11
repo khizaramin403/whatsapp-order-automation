@@ -1,3 +1,15 @@
+import { formatMoney } from "@app/shared";
+import {
+  buildAmbiguousCandidatesAction,
+  buildCartEditListAction,
+  buildCartSummaryAction,
+  buildQuantityPromptAction,
+  calculateCartSubtotal,
+  parseCart,
+  removeItemFromCart,
+  tryAddEntriesToCart,
+} from "./cartBuilder";
+import { BOT_LIMITS } from "./constants";
 import {
   BotLanguage,
   getHotelBotOverrideText,
@@ -8,10 +20,17 @@ import {
   BOT_COMMAND_IDS,
   buildCategoriesListAction,
   buildCategoryItemsActions,
+  resolveTranslation,
 } from "./menuBuilder";
 import { detectBotCommand, normalizeBotInput } from "./normalize";
 import {
+  parseCartCommand,
+  parseFreeTextOrder,
+  parseQuantityInput,
+} from "./orderParser";
+import {
   BOT_STATES,
+  BotMenuItem,
   BotOutboundAction,
   BotState,
   BotStepResult,
@@ -33,7 +52,10 @@ function asValidBotState(rawState: string | undefined | null): BotState | null {
   return (BOT_STATES as readonly string[]).includes(rawState) ? (rawState as BotState) : null;
 }
 
-function buildLanguagePromptAction(hotelName: string, currentLanguage: BotLanguage): BotOutboundAction {
+function buildLanguagePromptAction(
+  hotelName: string,
+  currentLanguage: BotLanguage
+): BotOutboundAction {
   return {
     type: "send_buttons",
     body: t(currentLanguage, "language.prompt", { hotelName }),
@@ -92,6 +114,42 @@ function repeatLastQuestionActions(
     return [buildLanguagePromptAction(input.hotel.name, language)];
   }
 
+  const cart = parseCart(input.conversation?.cart_json);
+
+  if (state === "CART") {
+    if (context.cartView === "awaiting_qty" && context.pendingItemId) {
+      const pendingItem = input.menu.items.find(
+        (m) => m.id === context.pendingItemId && m.is_available
+      );
+      if (pendingItem) {
+        return [buildQuantityPromptAction(pendingItem, input.hotel.currency, language)];
+      }
+    }
+
+    if (context.cartView === "edit" && cart.items.length > 0) {
+      return [buildCartEditListAction(cart, input.menu.items, input.hotel.currency, language)];
+    }
+
+    if (context.cartView === "ambiguous" && context.ambiguousCandidateIds?.length) {
+      const idSet = new Set(context.ambiguousCandidateIds);
+      const candidates = input.menu.items.filter((m) => idSet.has(m.id) && m.is_available);
+      if (candidates.length > 0) {
+        return [
+          buildAmbiguousCandidatesAction(
+            context.ambiguousQuery ?? "",
+            candidates,
+            input.hotel.currency,
+            language
+          ),
+        ];
+      }
+    }
+
+    if (cart.items.length > 0) {
+      return [buildCartSummaryAction(cart, input.menu.items, input.hotel.currency, language)];
+    }
+  }
+
   if (context.menuView === "items" && context.selectedCategoryId) {
     return buildCategoryItemsActions({
       categories: input.menu.categories,
@@ -112,12 +170,203 @@ function repeatLastQuestionActions(
   ];
 }
 
+function handleAddItemWithQty(params: {
+  input: BotTurnInput;
+  context: ConversationContext;
+  activeLanguage: BotLanguage;
+  entries: Array<{ item: BotMenuItem; qty: number }>;
+}): BotStepResult {
+  const { input, context, activeLanguage, entries } = params;
+  const cart = parseCart(input.conversation?.cart_json);
+  const addResult = tryAddEntriesToCart(cart, entries, BOT_LIMITS.MAX_QTY_PER_ITEM);
+
+  if (!addResult.ok) {
+    const trans = resolveTranslation(addResult.item.translations, activeLanguage, "Item");
+    const maxMsg = t(activeLanguage, "cart.maxQtyExceeded", {
+      maxQty: BOT_LIMITS.MAX_QTY_PER_ITEM,
+      currentQty: addResult.currentQty,
+      itemName: trans.name,
+    });
+
+    if (cart.items.length > 0) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "CART",
+        nextContext: {
+          ...context,
+          languageSelected: true,
+          cartView: "summary",
+          pendingItemId: undefined,
+          pendingQty: undefined,
+          ambiguousCandidateIds: undefined,
+          ambiguousQuery: undefined,
+        },
+        nextCart: cart,
+        outboundActions: [
+          { type: "send_text", body: maxMsg },
+          buildCartSummaryAction(cart, input.menu.items, input.hotel.currency, activeLanguage),
+        ],
+      };
+    }
+
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "MENU",
+      nextContext: {
+        ...context,
+        languageSelected: true,
+        menuView: "categories",
+        cartView: undefined,
+        pendingItemId: undefined,
+        pendingQty: undefined,
+      },
+      nextCart: null,
+      outboundActions: [
+        { type: "send_text", body: maxMsg },
+        buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+      ],
+    };
+  }
+
+  return {
+    markReadWaMessageId: input.inbound.waMessageId,
+    nextState: "CART",
+    nextContext: {
+      languageSelected: true,
+      cartView: "summary",
+      pendingItemId: undefined,
+      pendingQty: undefined,
+      ambiguousCandidateIds: undefined,
+      ambiguousQuery: undefined,
+    },
+    nextCart: addResult.cart,
+    outboundActions: [
+      buildCartSummaryAction(
+        addResult.cart,
+        input.menu.items,
+        input.hotel.currency,
+        activeLanguage
+      ),
+    ],
+  };
+}
+
+function handleFreeTextOrderTurn(params: {
+  input: BotTurnInput;
+  currentState: BotState;
+  context: ConversationContext;
+  activeLanguage: BotLanguage;
+  textBody: string;
+}): BotStepResult {
+  const { input, currentState, context, activeLanguage, textBody } = params;
+  const cart = parseCart(input.conversation?.cart_json);
+  const outcome = parseFreeTextOrder(textBody, input.menu.items);
+
+  if (outcome.kind === "matched") {
+    return handleAddItemWithQty({
+      input,
+      context,
+      activeLanguage,
+      entries: outcome.entries,
+    });
+  }
+
+  if (outcome.kind === "ambiguous") {
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: currentState === "CART" ? "CART" : "MENU",
+      nextContext: {
+        ...context,
+        languageSelected: true,
+        cartView: "ambiguous",
+        pendingQty: outcome.explicitQty ? outcome.qty : null,
+        ambiguousCandidateIds: outcome.candidates.map((c) => c.id),
+        ambiguousQuery: outcome.query,
+      },
+      nextCart: cart.items.length > 0 ? cart : null,
+      outboundActions: [
+        buildAmbiguousCandidatesAction(
+          outcome.query,
+          outcome.candidates,
+          input.hotel.currency,
+          activeLanguage
+        ),
+      ],
+    };
+  }
+
+  if (outcome.kind === "unavailable") {
+    const trans = resolveTranslation(outcome.item.translations, activeLanguage, "Item");
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: currentState,
+      nextContext: context,
+      nextCart: input.conversation?.cart_json ?? null,
+      outboundActions: [
+        {
+          type: "send_text",
+          body: t(activeLanguage, "order.itemUnavailable", { itemName: trans.name }),
+        },
+        ...repeatLastQuestionActions(currentState, context, input, activeLanguage),
+      ],
+    };
+  }
+
+  if (outcome.kind === "invalid_qty") {
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: currentState,
+      nextContext: context,
+      nextCart: input.conversation?.cart_json ?? null,
+      outboundActions: [
+        {
+          type: "send_text",
+          body: t(activeLanguage, "cart.invalidQty", { maxQty: BOT_LIMITS.MAX_QTY_PER_ITEM }),
+        },
+        ...repeatLastQuestionActions(currentState, context, input, activeLanguage),
+      ],
+    };
+  }
+
+  // No match
+  if (currentState === "MENU" && context.menuView !== "items") {
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "MENU",
+      nextContext: {
+        ...context,
+        languageSelected: true,
+        menuView: "categories",
+      },
+      nextCart: input.conversation?.cart_json ?? null,
+      outboundActions: [
+        {
+          type: "send_text",
+          body: t(activeLanguage, "order.noMatch", { query: textBody.trim() }),
+        },
+        buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+      ],
+    };
+  }
+
+  return {
+    markReadWaMessageId: input.inbound.waMessageId,
+    nextState: currentState,
+    nextContext: context,
+    nextCart: input.conversation?.cart_json ?? null,
+    outboundActions: [
+      { type: "send_text", body: t(activeLanguage, "errors.unexpectedInput") },
+      ...repeatLastQuestionActions(currentState, context, input, activeLanguage),
+    ],
+  };
+}
+
 /**
- * Pure, stateless WhatsApp bot state machine for Step 4.3:
+ * Pure, stateless WhatsApp bot state machine for Steps 4.3 & 4.4:
  * - Language selection & runtime language switching
  * - Hotel welcome override + multilingual menu categories & paginated items
+ * - Item quantity selection, cart summary, cart editing (remove/clear), and free-text order parsing
  * - Global commands ("menu", "language", "cancel", "agent") in en / ar / ur-Latn
- * - Unexpected input recovery + mark inbound as read
  */
 export function processBotTurn(input: BotTurnInput): BotStepResult {
   const now = input.now ?? new Date();
@@ -195,15 +444,19 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
       nextState: "HUMAN",
       nextContext: context,
       nextCart: input.conversation?.cart_json ?? null,
-      setHumanUntil: new Date(now.getTime() + 30 * 60 * 1000),
+      setHumanUntil: new Date(now.getTime() + BOT_LIMITS.HUMAN_HANDOFF_DURATION_MS),
       outboundActions: [
         { type: "send_text", body: t(activeLanguage, "commands.agentConnected") },
       ],
     };
   }
 
-  // Global command / row: Cancel (resets conversation to the start)
-  if (interactiveId === BOT_COMMAND_IDS.CMD_CANCEL || globalCommand === "cancel") {
+  // Global command / row: Cancel (resets conversation & cart to the start)
+  if (
+    interactiveId === BOT_COMMAND_IDS.CMD_CANCEL ||
+    interactiveId === BOT_COMMAND_IDS.CART_CANCEL ||
+    globalCommand === "cancel"
+  ) {
     if (!customerHasLanguage) {
       return {
         markReadWaMessageId: input.inbound.waMessageId,
@@ -244,6 +497,11 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
         selectedCategoryId: undefined,
         categoryPageOffset: 0,
         itemPageOffset: 0,
+        cartView: undefined,
+        pendingItemId: undefined,
+        pendingQty: undefined,
+        ambiguousCandidateIds: undefined,
+        ambiguousQuery: undefined,
       },
       nextCart: input.conversation?.cart_json ?? null,
       outboundActions: [buildLanguagePromptAction(input.hotel.name, activeLanguage)],
@@ -296,8 +554,12 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
     };
   }
 
-  // Global command: "menu" shows the menu again at any state that allows it
-  if (globalCommand === "menu" || interactiveId === BOT_COMMAND_IDS.CMD_CATEGORIES) {
+  // Global command: "menu" / "Add more" / "All categories" shows the menu again
+  if (
+    globalCommand === "menu" ||
+    interactiveId === BOT_COMMAND_IDS.CMD_CATEGORIES ||
+    interactiveId === BOT_COMMAND_IDS.CART_ADD_MORE
+  ) {
     return {
       markReadWaMessageId: input.inbound.waMessageId,
       nextState: "MENU",
@@ -308,13 +570,78 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
         selectedCategoryId: undefined,
         categoryPageOffset: 0,
         itemPageOffset: 0,
+        cartView: undefined,
+        pendingItemId: undefined,
+        pendingQty: undefined,
+        ambiguousCandidateIds: undefined,
+        ambiguousQuery: undefined,
       },
       nextCart: input.conversation?.cart_json ?? null,
       outboundActions: [buildCategoriesListAction(input.menu.categories, activeLanguage, 0)],
     };
   }
 
-  // State: MENU (categories navigation, category selection, and pagination)
+  // Candidate selection from an ambiguous free-text order list
+  if (interactiveId?.startsWith(BOT_COMMAND_IDS.CAND_PREFIX)) {
+    const itemId = interactiveId.slice(BOT_COMMAND_IDS.CAND_PREFIX.length);
+    const chosenItem = input.menu.items.find((m) => m.id === itemId);
+
+    if (!chosenItem || !chosenItem.is_available) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "MENU",
+        nextContext: {
+          languageSelected: true,
+          menuView: "categories",
+          categoryPageOffset: 0,
+        },
+        nextCart: input.conversation?.cart_json ?? null,
+        outboundActions: [
+          {
+            type: "send_text",
+            body: t(activeLanguage, "order.itemUnavailable", {
+              itemName: chosenItem
+                ? resolveTranslation(chosenItem.translations, activeLanguage, "Item").name
+                : "Item",
+            }),
+          },
+          buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+        ],
+      };
+    }
+
+    if (
+      typeof context.pendingQty === "number" &&
+      context.pendingQty >= 1 &&
+      context.pendingQty <= BOT_LIMITS.MAX_QTY_PER_ITEM
+    ) {
+      return handleAddItemWithQty({
+        input,
+        context,
+        activeLanguage,
+        entries: [{ item: chosenItem, qty: context.pendingQty }],
+      });
+    }
+
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: "CART",
+      nextContext: {
+        languageSelected: true,
+        cartView: "awaiting_qty",
+        pendingItemId: chosenItem.id,
+        pendingQty: undefined,
+        ambiguousCandidateIds: undefined,
+        ambiguousQuery: undefined,
+      },
+      nextCart: input.conversation?.cart_json ?? null,
+      outboundActions: [
+        buildQuantityPromptAction(chosenItem, input.hotel.currency, activeLanguage),
+      ],
+    };
+  }
+
+  // State: MENU (categories navigation, item selection, pagination, and free-text orders)
   if (currentState === "MENU" || currentState === null) {
     if (interactiveId?.startsWith(BOT_COMMAND_IDS.PAGE_CAT_PREFIX)) {
       const offsetRaw = Number(interactiveId.slice(BOT_COMMAND_IDS.PAGE_CAT_PREFIX.length));
@@ -397,6 +724,412 @@ export function processBotTurn(input: BotTurnInput): BotStepResult {
           }),
         };
       }
+    }
+
+    if (interactiveId?.startsWith(BOT_COMMAND_IDS.ITEM_PREFIX)) {
+      const itemId = interactiveId.slice(BOT_COMMAND_IDS.ITEM_PREFIX.length);
+      const item = input.menu.items.find((m) => m.id === itemId);
+
+      if (!item || !item.is_available) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: {
+            ...context,
+            languageSelected: true,
+            menuView: "categories",
+            selectedCategoryId: undefined,
+          },
+          nextCart: input.conversation?.cart_json ?? null,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "order.itemUnavailable", {
+                itemName: item
+                  ? resolveTranslation(item.translations, activeLanguage, "Item").name
+                  : "Item",
+              }),
+            },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "CART",
+        nextContext: {
+          languageSelected: true,
+          cartView: "awaiting_qty",
+          pendingItemId: item.id,
+          pendingQty: undefined,
+        },
+        nextCart: input.conversation?.cart_json ?? null,
+        outboundActions: [buildQuantityPromptAction(item, input.hotel.currency, activeLanguage)],
+      };
+    }
+
+    // Free-text order or cart-edit command while in MENU
+    if (textBody && textBody.trim().length > 0) {
+      const cart = parseCart(input.conversation?.cart_json);
+      const cartCmd = parseCartCommand(textBody, cart.items, input.menu.items);
+      if (cartCmd?.kind === "clear") {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: null,
+          outboundActions: [
+            { type: "send_text", body: t(activeLanguage, "cart.cleared") },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      return handleFreeTextOrderTurn({
+        input,
+        currentState: "MENU",
+        context,
+        activeLanguage,
+        textBody,
+      });
+    }
+  }
+
+  // State: CART (awaiting quantity, cart summary, cart edit, confirm, or free-text additions)
+  if (currentState === "CART") {
+    const cart = parseCart(input.conversation?.cart_json);
+
+    // Awaiting quantity for a selected item
+    if (context.cartView === "awaiting_qty" && context.pendingItemId) {
+      const pendingItem = input.menu.items.find((m) => m.id === context.pendingItemId);
+      if (!pendingItem || !pendingItem.is_available) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: cart.items.length > 0 ? cart : null,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "order.itemUnavailable", {
+                itemName: pendingItem
+                  ? resolveTranslation(pendingItem.translations, activeLanguage, "Item").name
+                  : "Item",
+              }),
+            },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      let chosenQty: number | null = null;
+      if (interactiveId?.startsWith(BOT_COMMAND_IDS.QTY_PREFIX)) {
+        const parsedBtnQty = Number(interactiveId.slice(BOT_COMMAND_IDS.QTY_PREFIX.length));
+        if (
+          Number.isInteger(parsedBtnQty) &&
+          parsedBtnQty >= 1 &&
+          parsedBtnQty <= BOT_LIMITS.MAX_QTY_PER_ITEM
+        ) {
+          chosenQty = parsedBtnQty;
+        }
+      } else if (textBody) {
+        const qtyRes = parseQuantityInput(textBody);
+        if (qtyRes.status === "valid") {
+          chosenQty = qtyRes.qty;
+        } else {
+          return {
+            markReadWaMessageId: input.inbound.waMessageId,
+            nextState: "CART",
+            nextContext: context,
+            nextCart: input.conversation?.cart_json ?? null,
+            outboundActions: [
+              {
+                type: "send_text",
+                body: t(activeLanguage, "cart.invalidQty", {
+                  maxQty: BOT_LIMITS.MAX_QTY_PER_ITEM,
+                }),
+              },
+              buildQuantityPromptAction(pendingItem, input.hotel.currency, activeLanguage),
+            ],
+          };
+        }
+      }
+
+      if (chosenQty !== null) {
+        return handleAddItemWithQty({
+          input,
+          context,
+          activeLanguage,
+          entries: [{ item: pendingItem, qty: chosenQty }],
+        });
+      }
+    }
+
+    // Cart interactive button/list actions
+    if (interactiveId === BOT_COMMAND_IDS.CART_CLEAR) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "MENU",
+        nextContext: { languageSelected: true, menuView: "categories" },
+        nextCart: null,
+        outboundActions: [
+          { type: "send_text", body: t(activeLanguage, "cart.cleared") },
+          buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+        ],
+      };
+    }
+
+    if (interactiveId === BOT_COMMAND_IDS.CART_SUMMARY) {
+      if (cart.items.length === 0) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: null,
+          outboundActions: [
+            { type: "send_text", body: t(activeLanguage, "cart.empty") },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "CART",
+        nextContext: { languageSelected: true, cartView: "summary" },
+        nextCart: cart,
+        outboundActions: [
+          buildCartSummaryAction(cart, input.menu.items, input.hotel.currency, activeLanguage),
+        ],
+      };
+    }
+
+    if (interactiveId?.startsWith(BOT_COMMAND_IDS.CART_REMOVE_PREFIX)) {
+      const removeId = interactiveId.slice(BOT_COMMAND_IDS.CART_REMOVE_PREFIX.length);
+      const removedItem = input.menu.items.find((m) => m.id === removeId);
+      const removedName = removedItem
+        ? resolveTranslation(removedItem.translations, activeLanguage, "Item").name
+        : "Item";
+      const updatedCart = removeItemFromCart(cart, removeId);
+
+      if (updatedCart.items.length === 0) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: null,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: `${t(activeLanguage, "cart.removedItem", { itemName: removedName })}\n${t(activeLanguage, "cart.empty")}`,
+            },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "CART",
+        nextContext: { languageSelected: true, cartView: "summary" },
+        nextCart: updatedCart,
+        outboundActions: [
+          {
+            type: "send_text",
+            body: t(activeLanguage, "cart.removedItem", { itemName: removedName }),
+          },
+          buildCartSummaryAction(
+            updatedCart,
+            input.menu.items,
+            input.hotel.currency,
+            activeLanguage
+          ),
+        ],
+      };
+    }
+
+    if (interactiveId === BOT_COMMAND_IDS.CART_CONFIRM) {
+      if (cart.items.length === 0) {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: null,
+          outboundActions: [
+            { type: "send_text", body: t(activeLanguage, "cart.empty") },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      const subtotal = calculateCartSubtotal(cart, input.menu.items);
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: "ORDER_TYPE",
+        nextContext: { languageSelected: true },
+        nextCart: cart,
+        outboundActions: [
+          {
+            type: "send_text",
+            body: t(activeLanguage, "cart.confirmedPlaceholder", {
+              subtotal: formatMoney(subtotal, input.hotel.currency),
+            }),
+          },
+        ],
+      };
+    }
+
+    // Typed commands or free-text item additions while in CART
+    if (textBody && textBody.trim().length > 0) {
+      const cartCmd = parseCartCommand(textBody, cart.items, input.menu.items);
+
+      if (cartCmd?.kind === "clear") {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: null,
+          outboundActions: [
+            { type: "send_text", body: t(activeLanguage, "cart.cleared") },
+            buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+          ],
+        };
+      }
+
+      if (cartCmd?.kind === "add_more") {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "MENU",
+          nextContext: { languageSelected: true, menuView: "categories" },
+          nextCart: cart,
+          outboundActions: [buildCategoriesListAction(input.menu.categories, activeLanguage, 0)],
+        };
+      }
+
+      if (cartCmd?.kind === "confirm") {
+        if (cart.items.length === 0) {
+          return {
+            markReadWaMessageId: input.inbound.waMessageId,
+            nextState: "MENU",
+            nextContext: { languageSelected: true, menuView: "categories" },
+            nextCart: null,
+            outboundActions: [
+              { type: "send_text", body: t(activeLanguage, "cart.empty") },
+              buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+            ],
+          };
+        }
+
+        const subtotal = calculateCartSubtotal(cart, input.menu.items);
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "ORDER_TYPE",
+          nextContext: { languageSelected: true },
+          nextCart: cart,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "cart.confirmedPlaceholder", {
+                subtotal: formatMoney(subtotal, input.hotel.currency),
+              }),
+            },
+          ],
+        };
+      }
+
+      if (cartCmd?.kind === "open_edit_list") {
+        if (cart.items.length === 0) {
+          return {
+            markReadWaMessageId: input.inbound.waMessageId,
+            nextState: "MENU",
+            nextContext: { languageSelected: true, menuView: "categories" },
+            nextCart: null,
+            outboundActions: [
+              { type: "send_text", body: t(activeLanguage, "cart.empty") },
+              buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+            ],
+          };
+        }
+
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "CART",
+          nextContext: { languageSelected: true, cartView: "edit" },
+          nextCart: cart,
+          outboundActions: [
+            buildCartEditListAction(cart, input.menu.items, input.hotel.currency, activeLanguage),
+          ],
+        };
+      }
+
+      if (cartCmd?.kind === "remove_item") {
+        const removedItem = input.menu.items.find((m) => m.id === cartCmd.menuItemId);
+        const removedName = removedItem
+          ? resolveTranslation(removedItem.translations, activeLanguage, "Item").name
+          : "Item";
+        const updatedCart = removeItemFromCart(cart, cartCmd.menuItemId);
+
+        if (updatedCart.items.length === 0) {
+          return {
+            markReadWaMessageId: input.inbound.waMessageId,
+            nextState: "MENU",
+            nextContext: { languageSelected: true, menuView: "categories" },
+            nextCart: null,
+            outboundActions: [
+              {
+                type: "send_text",
+                body: `${t(activeLanguage, "cart.removedItem", { itemName: removedName })}\n${t(activeLanguage, "cart.empty")}`,
+              },
+              buildCategoriesListAction(input.menu.categories, activeLanguage, 0),
+            ],
+          };
+        }
+
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "CART",
+          nextContext: { languageSelected: true, cartView: "summary" },
+          nextCart: updatedCart,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "cart.removedItem", { itemName: removedName }),
+            },
+            buildCartSummaryAction(
+              updatedCart,
+              input.menu.items,
+              input.hotel.currency,
+              activeLanguage
+            ),
+          ],
+        };
+      }
+
+      if (cartCmd?.kind === "remove_not_found") {
+        return {
+          markReadWaMessageId: input.inbound.waMessageId,
+          nextState: "CART",
+          nextContext: { languageSelected: true, cartView: "summary" },
+          nextCart: cart,
+          outboundActions: [
+            {
+              type: "send_text",
+              body: t(activeLanguage, "cart.removeNotFound", { query: cartCmd.query }),
+            },
+            buildCartSummaryAction(cart, input.menu.items, input.hotel.currency, activeLanguage),
+          ],
+        };
+      }
+
+      // Otherwise treat free text in CART summary as an attempt to add more items
+      return handleFreeTextOrderTurn({
+        input,
+        currentState: "CART",
+        context,
+        activeLanguage,
+        textBody,
+      });
     }
   }
 

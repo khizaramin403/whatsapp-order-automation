@@ -256,7 +256,10 @@ export interface WhatsappOutboundWorkerHandle {
 }
 
 export function createWhatsappOutboundWorker(
-  deps: Omit<ProcessOutboundDeps, "rateLimitRedis"> & { concurrency?: number } = {}
+  deps: Omit<ProcessOutboundDeps, "rateLimitRedis"> & {
+    concurrency?: number;
+    queueName?: string;
+  } = {}
 ): WhatsappOutboundWorkerHandle {
   const rateLimitRedis = new Redis(env.REDIS_URL, {
     maxRetriesPerRequest: 3,
@@ -272,9 +275,10 @@ export function createWhatsappOutboundWorker(
   });
 
   const concurrency = deps.concurrency ?? 10;
+  const queueName = deps.queueName ?? WHATSAPP_OUTBOUND_QUEUE;
 
   const worker = new Worker<WhatsappOutboundJobData, WhatsappSendResult>(
-    WHATSAPP_OUTBOUND_QUEUE,
+    queueName,
     async (job, token) =>
       processWhatsappOutboundJob(job, token, {
         ...deps,
