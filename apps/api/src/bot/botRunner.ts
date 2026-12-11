@@ -14,6 +14,7 @@ import { OrderService, orderService } from "../services/order.service";
 import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider } from "../storage/storageProvider";
 import { logger } from "../utils/logger";
+import { maskSensitiveText } from "../utils/mask";
 import type { IWhatsappClient } from "../whatsapp/client.interface";
 import { metaWhatsappClient } from "../whatsapp/metaClient";
 import { decryptWhatsappToken } from "../whatsapp/tokenCrypto";
@@ -312,7 +313,7 @@ export async function handleInboundMessage(
       throw err;
     }
     logger.warn(
-      { restaurantId, customerId, errorMessage: (err as Error).message },
+      { restaurantId, customerId, errorMessage: maskSensitiveText((err as Error).message) },
       "Redis unavailable for spam check; proceeding without spam block"
     );
   }
@@ -382,7 +383,7 @@ export async function handleInboundMessage(
         {
           restaurantId,
           waMessageId: stepResult.markReadWaMessageId,
-          errorMessage: (err as Error).message,
+          errorMessage: maskSensitiveText((err as Error).message),
         },
         "Failed to mark inbound WhatsApp message as read (non-fatal)"
       );

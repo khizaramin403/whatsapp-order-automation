@@ -2,6 +2,7 @@ import { closePrisma, closeRedis } from "./config";
 import { createWhatsappWorker } from "./queues/whatsapp.worker";
 import { createWhatsappOutboundWorker } from "./queues/whatsappOutbound.worker";
 import { logger } from "./utils/logger";
+import { sanitizeErrorForLog } from "./utils/mask";
 
 const inboundHandle = createWhatsappWorker(10);
 const outboundHandle = createWhatsappOutboundWorker();
@@ -36,3 +37,6 @@ const shutdown = async (signal: string) => {
 
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("unhandledRejection", (err) => {
+  logger.error({ error: sanitizeErrorForLog(err) }, "Unhandled promise rejection in worker");
+});

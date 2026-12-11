@@ -6,7 +6,7 @@ import {
   whatsappRepository,
 } from "../repositories/whatsapp.repository";
 import { logger } from "../utils/logger";
-import { maskPhone } from "../utils/mask";
+import { maskPhone, maskSensitiveText, sanitizeErrorForLog } from "../utils/mask";
 import { IWhatsappClient, WhatsappSendResult } from "../whatsapp/client.interface";
 import {
   WhatsappPermanentError,
@@ -144,7 +144,7 @@ export async function processWhatsappOutboundJob(
     accessToken = decryptWhatsappToken(credentials.access_token_enc);
   } catch (err) {
     logger.error(
-      { restaurantId, phoneNumberId: credentials.phone_number_id, err },
+      { restaurantId, phoneNumberId: credentials.phone_number_id, error: sanitizeErrorForLog(err) },
       `WhatsApp token invalid or expired for hotel ${restaurantId}`
     );
     throw new UnrecoverableError(`WhatsApp token invalid or expired for hotel ${restaurantId}`);
@@ -228,7 +228,7 @@ export async function processWhatsappOutboundJob(
           customerId,
           phone: maskPhone(customer.phone),
           errorName: err.name,
-          errorMessage: err.message,
+          errorMessage: maskSensitiveText(err.message),
         },
         "Permanent WhatsApp send error; will not retry"
       );
@@ -242,7 +242,7 @@ export async function processWhatsappOutboundJob(
         customerId,
         phone: maskPhone(customer.phone),
         attemptsMade: job.attemptsMade,
-        errorMessage: (err as Error).message,
+        errorMessage: maskSensitiveText((err as Error).message),
       },
       "Temporary WhatsApp send failure; scheduling retry"
     );
@@ -271,7 +271,7 @@ export function createWhatsappOutboundWorker(
   });
 
   rateLimitRedis.on("error", (err) => {
-    logger.error({ err }, "Outbound rate limit Redis connection error");
+    logger.error({ error: sanitizeErrorForLog(err) }, "Outbound rate limit Redis connection error");
   });
 
   const concurrency = deps.concurrency ?? 10;
@@ -301,14 +301,14 @@ export function createWhatsappOutboundWorker(
         restaurantId: job?.data?.restaurantId,
         customerId: job?.data?.customerId,
         attemptsMade: job?.attemptsMade,
-        errorMessage: err.message,
+        error: sanitizeErrorForLog(err),
       },
       "WhatsApp outbound job failed"
     );
   });
 
   worker.on("error", (err) => {
-    logger.error({ err }, "WhatsApp outbound BullMQ worker error");
+    logger.error({ error: sanitizeErrorForLog(err) }, "WhatsApp outbound BullMQ worker error");
   });
 
   const close = async () => {

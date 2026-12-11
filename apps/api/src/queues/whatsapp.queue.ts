@@ -1,4 +1,5 @@
 import { Queue } from "bullmq";
+import { maskSensitiveText } from "../utils/mask";
 import { getBullMqConnectionOptions } from "./connection";
 
 export const WHATSAPP_INBOUND_QUEUE = "whatsapp-inbound";
@@ -13,6 +14,17 @@ export interface WhatsappInboundJobData {
   messageType: string;
   body: string | null;
   receivedAt: string;
+}
+
+export interface FailedInboundJobInspection {
+  jobId: string;
+  restaurantId: string;
+  customerId: string;
+  messageId: string;
+  waMessageId: string;
+  attemptsMade: number;
+  failedReason: string;
+  finishedOn: number | null;
 }
 
 let queueInstance: Queue<WhatsappInboundJobData> | null = null;
@@ -40,6 +52,28 @@ export async function enqueueInboundMessage(data: WhatsappInboundJobData): Promi
   await queue.add(WHATSAPP_INBOUND_JOB, data, {
     jobId: data.messageId,
   });
+}
+
+/**
+ * Inspect failed inbound jobs retained in BullMQ's failed set with masked error reasons.
+ */
+export async function listFailedInboundJobs(
+  start = 0,
+  end = 49,
+  queueOverride?: Queue<WhatsappInboundJobData>
+): Promise<FailedInboundJobInspection[]> {
+  const queue = queueOverride ?? getWhatsappQueue();
+  const failedJobs = await queue.getFailed(start, end);
+  return failedJobs.map((job) => ({
+    jobId: String(job.id ?? ""),
+    restaurantId: job.data?.restaurantId ?? "",
+    customerId: job.data?.customerId ?? "",
+    messageId: job.data?.messageId ?? "",
+    waMessageId: job.data?.waMessageId ?? "",
+    attemptsMade: job.attemptsMade,
+    failedReason: maskSensitiveText(job.failedReason),
+    finishedOn: job.finishedOn ?? null,
+  }));
 }
 
 export async function closeWhatsappQueue(): Promise<void> {

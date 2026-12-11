@@ -84,6 +84,7 @@
   "order.cancelledSuccess": "Order *#{{orderNumber}}* has been cancelled. Type 'menu' anytime to start a new order.",
   "order.cannotCancelContactHotel": "Order *#{{orderNumber}}* has already been {{status}} and cannot be cancelled automatically. Please contact the hotel or type 'agent' to talk to our staff.",
   "errors.spamBlocked": "You have sent too many messages in a short time. Please wait {{minutes}} minutes before messaging again.",
+  "errors.temporaryFailure": "Sorry, we hit a temporary issue processing your message. Please try again in a moment or type 'menu'.",
   "session.idleReset": "Your previous session expired due to inactivity, so let's start fresh.\n\n",
   "hours.closed": "🕒 Sorry, *{{hotelName}}* is currently closed and cannot take orders right now.\n\n{{nextOpenLine}}\n\n*Opening Hours:*\n{{schedule}}",
   "hours.nextOpenToday": "We open again today at *{{time}}*.",

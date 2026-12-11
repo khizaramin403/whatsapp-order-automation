@@ -84,6 +84,7 @@
   "order.cancelledSuccess": "Order *#{{orderNumber}}* cancel kar diya gaya hai. Naye order ke liye kisi bhi waqt 'menu' likhen.",
   "order.cannotCancelContactHotel": "Order *#{{orderNumber}}* ab {{status}} stage par hai aur khud cancel nahi ho sakta. Barah-e-karam hotel se rabta karen ya 'agent' likhen.",
   "errors.spamBlocked": "Aap ne thori der mein bohat zyada messages bhejay hain. Barah-e-karam dobara message karne se pehlay {{minutes}} minute intezar karen.",
+  "errors.temporaryFailure": "Maazrat, aap ka message process karne mein aarzi masla aa gaya hai. Barah-e-karam thori der baad dobara koshish karen ya 'menu' likhen.",
   "session.idleReset": "Kafi der tak koi jawab na aanay ki wajah se aap ka pichla session khatam ho gaya hai, aaiye naye siray se shuru karen.\n\n",
   "hours.closed": "🕒 Maazrat, *{{hotelName}}* is waqt band hai aur abhi orders nahi le sakta.\n\n{{nextOpenLine}}\n\n*Khulnay ke auqaat:*\n{{schedule}}",
   "hours.nextOpenToday": "Hum aaj *{{time}}* bajay dobara khulengay.",
