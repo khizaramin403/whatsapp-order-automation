@@ -585,6 +585,7 @@
     "UNAUTHENTICATED": "انتهت صلاحية الجلسة. يرجى تسجيل الدخول مرة أخرى.",
     "FORBIDDEN": "ليس لديك صلاحية لتنفيذ هذا الإجراء.",
     "NOT_FOUND": "العنصر المطلوب غير موجود.",
+    "ORDER_NO_ACCESS": "لم يتم العثور على هذا الطلب أو ليس لديك صلاحية للوصول إليه.",
     "RATE_LIMITED": "طلبات كثيرة جداً. يرجى الانتظار قليلاً والمحاولة مرة أخرى.",
     "RATE_LIMITED_SECONDS": "محاولات كثيرة جداً. يرجى الانتظار {seconds} ثانية قبل المحاولة مرة أخرى.",
     "ORDER_INVALID_TRANSITION": "تغيير حالة الطلب هذا غير مسموح به.",
@@ -593,5 +594,24 @@
     "INTERNAL_SERVER_ERROR": "حدث خطأ في الخادم. يرجى المحاولة مرة أخرى.",
     "NETWORK_ERROR": "تعذر الاتصال بالخادم. يرجى التحقق من اتصالك.",
     "UNKNOWN": "حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى."
+  },
+  "live": {
+    "newOrderToast": "طلب جديد #{number}",
+    "newOrderFrom": "من {customer}",
+    "viewOrder": "عرض",
+    "soundBlockedHint": "انقر في أي مكان بالصفحة لتفعيل التنبيهات الصوتية.",
+    "statuses": {
+      "rejected": "مرفوض",
+      "cancelled": "ملغى"
+    },
+    "bell": {
+      "unreadAria": "الإشعارات ({count} غير مقروء)",
+      "sessionCount": "{count} أحداث",
+      "emptyTitle": "لا توجد إشعارات بعد",
+      "emptyDesc": "ستظهر الطلبات الجديدة وتحديثات الحالة هنا.",
+      "orderCreated": "تم استلام طلب جديد #{number}",
+      "paymentProofReceived": "تم استلام إيصال الدفع للطلب #{number}",
+      "statusChanged": "تم نقل الطلب #{number} إلى {status}"
+    }
   }
 }

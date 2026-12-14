@@ -20,6 +20,7 @@ import {
 
 import { useUI } from "@/stores/ui.store";
 import { useAuth, type UserRole } from "@/stores/auth.store";
+import { usePendingOrdersCount } from "@/hooks/use-orders";
 import { BRAND_NAME } from "@/config/brand";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -118,8 +119,9 @@ export function AppSidebar() {
   // Narrow Zustand selectors (PERFORMANCE.md)
   const sidebarOpen = useUI((s) => s.sidebarOpen);
   const toggleSidebar = useUI((s) => s.toggleSidebar);
-  const newOrdersCount = useUI((s) => s.newOrdersCount);
   const user = useAuth((s) => s.user);
+  const canViewOrders = user?.role === "owner" || user?.role === "manager" || user?.role === "super_admin";
+  const newOrdersCount = usePendingOrdersCount(Boolean(user && canViewOrders));
 
   const userRole: UserRole = user?.role ?? "owner";
 

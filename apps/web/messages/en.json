@@ -585,6 +585,7 @@
     "UNAUTHENTICATED": "Your session has expired. Please sign in again.",
     "FORBIDDEN": "You do not have permission to perform this action.",
     "NOT_FOUND": "The requested item was not found.",
+    "ORDER_NO_ACCESS": "This order was not found or you do not have access to it.",
     "RATE_LIMITED": "Too many requests. Please wait a moment and try again.",
     "RATE_LIMITED_SECONDS": "Too many attempts. Please wait {seconds} seconds before trying again.",
     "ORDER_INVALID_TRANSITION": "This order status change is not allowed.",
@@ -593,5 +594,24 @@
     "INTERNAL_SERVER_ERROR": "Something went wrong on the server. Please try again.",
     "NETWORK_ERROR": "Unable to connect to the server. Please check your connection.",
     "UNKNOWN": "An unexpected error occurred. Please try again."
+  },
+  "live": {
+    "newOrderToast": "New order #{number}",
+    "newOrderFrom": "From {customer}",
+    "viewOrder": "View",
+    "soundBlockedHint": "Click anywhere on the page to enable sound alerts.",
+    "statuses": {
+      "rejected": "Rejected",
+      "cancelled": "Cancelled"
+    },
+    "bell": {
+      "unreadAria": "Notifications ({count} unread)",
+      "sessionCount": "{count} events",
+      "emptyTitle": "No notifications yet",
+      "emptyDesc": "New orders and status updates will appear here.",
+      "orderCreated": "New order #{number} received",
+      "paymentProofReceived": "Payment screenshot received for #{number}",
+      "statusChanged": "Order #{number} moved to {status}"
+    }
   }
 }

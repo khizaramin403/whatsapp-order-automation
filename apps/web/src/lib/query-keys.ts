@@ -1,11 +1,24 @@
 import type { GetOrdersParams } from "./api/types";
 
+function normalizeOrderFilters(filters?: GetOrdersParams): GetOrdersParams {
+  if (!filters) return {};
+  const clean: GetOrdersParams = {};
+  if (filters.status !== undefined) clean.status = filters.status;
+  if (filters.payment !== undefined && filters.payment !== "all") {
+    clean.payment = filters.payment;
+  }
+  if (filters.date !== undefined) clean.date = filters.date;
+  if (filters.page !== undefined) clean.page = filters.page;
+  if (filters.pageSize !== undefined) clean.pageSize = filters.pageSize;
+  return clean;
+}
+
 export const queryKeys = {
   orders: {
     all: ["orders"] as const,
     lists: () => [...queryKeys.orders.all, "list"] as const,
     list: (filters?: GetOrdersParams) =>
-      [...queryKeys.orders.lists(), filters ?? {}] as const,
+      [...queryKeys.orders.lists(), normalizeOrderFilters(filters)] as const,
     details: () => [...queryKeys.orders.all, "detail"] as const,
     detail: (id: string) => [...queryKeys.orders.details(), id] as const,
   },

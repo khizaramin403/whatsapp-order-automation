@@ -2,8 +2,10 @@
 
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import type { Role } from "@app/shared";
 import { useAuth } from "@/stores/auth.store";
+import { toast } from "@/components/ui/sonner";
 
 // Home page for each role per Section 9.5 and prompt requirements
 export const ROLE_HOME_PAGES: Record<Role, string> = {
@@ -35,6 +37,7 @@ const emptySubscribe = () => () => {};
 export function RoleGuard({ children, allowedRoles }: RoleGuardProps) {
   const router = useRouter();
   const pathname = usePathname();
+  const tErrors = useTranslations("errors");
   const user = useAuth((s) => s.user);
   const userRole = user?.role as Role | undefined;
 
@@ -69,12 +72,19 @@ export function RoleGuard({ children, allowedRoles }: RoleGuardProps) {
 
   React.useEffect(() => {
     if (isClient && userRole && !isAllowed) {
+      if (
+        pathname.startsWith("/orders") &&
+        typeof window !== "undefined" &&
+        window.location.search.includes("order=")
+      ) {
+        toast.error(tErrors("ORDER_NO_ACCESS"));
+      }
       const homePage = ROLE_HOME_PAGES[userRole] || "/orders";
       if (pathname !== homePage) {
         router.replace(homePage);
       }
     }
-  }, [isClient, userRole, isAllowed, pathname, router]);
+  }, [isClient, userRole, isAllowed, pathname, router, tErrors]);
 
   if (!isClient || !userRole) {
     return null;

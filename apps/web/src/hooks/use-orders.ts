@@ -26,6 +26,21 @@ export function useOrders(filters?: GetOrdersParams) {
 }
 
 /**
+ * Computes the real count of PENDING orders directly from the TanStack Query cache.
+ */
+export function usePendingOrdersCount(enabled: boolean): number {
+  const { data } = useQuery<PaginatedResponse<Order>, Error, number>({
+    queryKey: queryKeys.orders.list({ pageSize: 100 }),
+    queryFn: () => getOrders({ pageSize: 100 }),
+    enabled,
+    select: (response) =>
+      response.data.filter((order) => order.status === "PENDING").length,
+  });
+
+  return data ?? 0;
+}
+
+/**
  * Hook to fetch a single order by ID
  */
 export function useOrder(id: string | null | undefined) {

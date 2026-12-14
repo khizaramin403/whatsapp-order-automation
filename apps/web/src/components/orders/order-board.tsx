@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { TriangleAlert, RefreshCw, Calendar, Inbox, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Order, OrderStatus } from "@app/shared";
@@ -38,7 +39,27 @@ export function OrderBoard() {
   // Narrow Zustand selectors (PERFORMANCE.md Section 9.2)
   const filter = useUI((s) => s.filter);
   const setFilter = useUI((s) => s.setFilter);
-  const setNewOrdersCount = useUI((s) => s.setNewOrdersCount);
+  const setSelectedOrderId = useUI((s) => s.setSelectedOrderId);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const deepLinkedOrderId = searchParams.get("order");
+
+  // Open order detail sheet from deep link /orders?order=<id>
+  React.useEffect(() => {
+    if (deepLinkedOrderId && deepLinkedOrderId.trim() !== "") {
+      setSelectedOrderId(deepLinkedOrderId.trim());
+    }
+  }, [deepLinkedOrderId, setSelectedOrderId]);
+
+  const handleCloseDetailSheet = React.useCallback(() => {
+    if (deepLinkedOrderId) {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("order");
+      const query = nextParams.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    }
+  }, [deepLinkedOrderId, pathname, router, searchParams]);
 
   // Date filter state: "all" vs "today"
   const [dateFilter, setDateFilter] = React.useState<"all" | "today">("all");
@@ -146,13 +167,6 @@ export function OrderBoard() {
 
     return grouped;
   }, [orders]);
-
-  // Keep sidebar New Orders badge synced with real unfiltered pending count
-  React.useEffect(() => {
-    if (!isLoading && !isError && filter === "all" && dateFilter === "all") {
-      setNewOrdersCount(columnOrders["col-new"].length);
-    }
-  }, [isLoading, isError, filter, dateFilter, columnOrders, setNewOrdersCount]);
 
   // Error State with Retry
   if (isError) {
@@ -377,7 +391,7 @@ export function OrderBoard() {
       )}
 
       {/* Order Detail Sheet (Step 2.3) */}
-      <OrderDetailSheet />
+      <OrderDetailSheet onClose={handleCloseDetailSheet} />
     </div>
   );
 }

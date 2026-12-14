@@ -585,6 +585,7 @@
     "UNAUTHENTICATED": "Aap ka session khatam ho gaya hai. Dobara sign in karein.",
     "FORBIDDEN": "Aap ko yeh amal karne ki ijazat nahi hai.",
     "NOT_FOUND": "Matlooba cheez nahi mili.",
+    "ORDER_NO_ACCESS": "Yeh order nahi mila ya aap ko isay dekhne ki ijazat nahi hai.",
     "RATE_LIMITED": "Bohot zyada requests. Thori der baad dobara koshish karein.",
     "RATE_LIMITED_SECONDS": "Bohot zyada koshishein. Dobara koshish se pehle {seconds} seconds intezar karein.",
     "ORDER_INVALID_TRANSITION": "Order ki yeh haalat tabdeel nahi ki ja sakti.",
@@ -593,5 +594,24 @@
     "INTERNAL_SERVER_ERROR": "Server par kuch kharabi hui. Dobara koshish karein.",
     "NETWORK_ERROR": "Server se rabta nahi ho saka. Apna internet check karein.",
     "UNKNOWN": "Ek ghair mutawaqqo masla pesh aya. Dobara koshish karein."
+  },
+  "live": {
+    "newOrderToast": "Naya order #{number}",
+    "newOrderFrom": "Gahak: {customer}",
+    "viewOrder": "Dekhein",
+    "soundBlockedHint": "Awaz ke alerts chalane ke liye safhay par kahin bhi click karein.",
+    "statuses": {
+      "rejected": "Radd shuda",
+      "cancelled": "Mansookh"
+    },
+    "bell": {
+      "unreadAria": "Notifications ({count} ghair-parhe)",
+      "sessionCount": "{count} waqiaat",
+      "emptyTitle": "Abhi koi notification nahi",
+      "emptyDesc": "Naye orders aur haalat ki tabdeeli yahan dikhengi.",
+      "orderCreated": "Naya order #{number} masool hua",
+      "paymentProofReceived": "Order #{number} ka payment screenshot masool hua",
+      "statusChanged": "Order #{number} ki haalat {status} ho gayi"
+    }
   }
 }

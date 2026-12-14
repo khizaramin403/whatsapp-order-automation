@@ -23,7 +23,7 @@ import {
   useUpdateOrderStatus,
   useUpdatePaymentStatus,
 } from "@/hooks/use-orders";
-import { fetchOrderPaymentProof, getApiErrorMessage } from "@/lib/api";
+import { ApiError, fetchOrderPaymentProof, getApiErrorMessage } from "@/lib/api";
 import {
   Sheet,
   SheetContent,
@@ -92,7 +92,11 @@ function getInitials(name?: string | null): string {
   );
 }
 
-export function OrderDetailSheet() {
+interface OrderDetailSheetProps {
+  onClose?: () => void;
+}
+
+export function OrderDetailSheet({ onClose }: OrderDetailSheetProps = {}) {
   const t = useTranslations("orders");
   const tDetail = useTranslations("orders.detail");
   const tCard = useTranslations("orders.card");
@@ -127,7 +131,10 @@ export function OrderDetailSheet() {
   );
 
   const isOpen = Boolean(selectedOrderId);
-  const handleClose = () => setSelectedOrderId(null);
+  const handleClose = () => {
+    setSelectedOrderId(null);
+    onClose?.();
+  };
 
   const handleStatusTransition = (nextStatus: OrderStatus) => {
     if (!order) return;
@@ -287,7 +294,9 @@ export function OrderDetailSheet() {
                 <AlertTitle>{t("error.title")}</AlertTitle>
                 <AlertDescription className="flex items-center justify-between gap-4 mt-2">
                   <span>
-                    {getApiErrorMessage(error, tErrors)}
+                    {error instanceof ApiError && (error.status === 403 || error.status === 404)
+                      ? tErrors("ORDER_NO_ACCESS")
+                      : getApiErrorMessage(error, tErrors)}
                   </span>
                   <Button variant="secondary" size="sm" onClick={() => refetch()}>
                     <RotateCcw className="h-4 w-4 me-1.5" />

@@ -23,6 +23,7 @@ app.use(
   cors({
     origin: env.CORS_ORIGIN,
     credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
   })
 );
 

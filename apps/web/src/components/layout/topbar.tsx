@@ -3,12 +3,15 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Menu, Volume2, VolumeX, Bell } from "lucide-react";
+import { Menu, Volume2, VolumeX } from "lucide-react";
 
 import { useUI } from "@/stores/ui.store";
 import { useAuth } from "@/stores/auth.store";
+import { useLiveStore } from "@/stores/live.store";
+import { unlockAudio } from "@/lib/audio";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { UserMenu } from "@/components/layout/user-menu";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 
@@ -17,17 +20,22 @@ interface TopbarProps {
   connectionStatus?: "connected" | "reconnecting";
 }
 
-export function Topbar({ connectionStatus = "connected" }: TopbarProps) {
+export function Topbar({ connectionStatus: connectionStatusProp }: TopbarProps) {
   const tPages = useTranslations("pages");
   const tTopbar = useTranslations("topbar");
+  const tLive = useTranslations("live");
   const pathname = usePathname();
 
   // Narrow selectors (PERFORMANCE.md)
   const setMobileOpen = useUI((s) => s.setMobileOpen);
   const soundOn = useUI((s) => s.soundOn);
   const toggleSound = useUI((s) => s.toggleSound);
+  const storeConnectionStatus = useLiveStore((s) => s.connectionStatus);
+  const audioBlocked = useLiveStore((s) => s.audioBlocked);
+  const setAudioBlocked = useLiveStore((s) => s.setAudioBlocked);
 
   const user = useAuth((s) => s.user);
+  const connectionStatus = connectionStatusProp ?? storeConnectionStatus;
 
   // Map route to page title
   const pageTitle = React.useMemo(() => {
@@ -90,7 +98,7 @@ export function Topbar({ connectionStatus = "connected" }: TopbarProps) {
           <span
             className={cn(
               "h-2 w-2 rounded-full",
-              isConnected ? "bg-[#2F7D5B] animate-pulse" : "bg-[#B7791F]"
+              isConnected ? "bg-[#2F7D5B] animate-pulse motion-reduce:animate-none" : "bg-[#B7791F]"
             )}
             aria-hidden="true"
           />
@@ -100,12 +108,23 @@ export function Topbar({ connectionStatus = "connected" }: TopbarProps) {
         {/* 2. Sound toggle (hidden on mobile under 768px) */}
         <button
           type="button"
-          onClick={toggleSound}
+          onClick={() => {
+            toggleSound();
+            void unlockAudio().then((unlocked) => {
+              if (unlocked) setAudioBlocked(false);
+            });
+          }}
           className={cn(
-            "hidden md:flex h-9 w-9 rounded-[8px] items-center justify-center text-[#5F6C79] hover:text-[#10202D] hover:bg-[#F2F4F6] transition-colors cursor-pointer",
+            "hidden md:flex h-9 w-9 rounded-[8px] items-center justify-center text-[#5F6C79] hover:text-[#10202D] hover:bg-[#F2F4F6] transition-colors cursor-pointer relative",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10202D] focus-visible:ring-offset-2"
           )}
-          title={soundOn ? tTopbar("soundOn") : tTopbar("soundMuted")}
+          title={
+            soundOn
+              ? audioBlocked
+                ? tLive("soundBlockedHint")
+                : tTopbar("soundOn")
+              : tTopbar("soundMuted")
+          }
           aria-label={soundOn ? tTopbar("soundOn") : tTopbar("soundMuted")}
         >
           {soundOn ? (
@@ -113,21 +132,16 @@ export function Topbar({ connectionStatus = "connected" }: TopbarProps) {
           ) : (
             <VolumeX className="h-5 w-5 text-[#8E2A22]" strokeWidth={1.75} />
           )}
+          {soundOn && audioBlocked && (
+            <span
+              className="absolute top-1.5 end-1.5 h-2 w-2 rounded-full bg-[#B7791F]"
+              aria-hidden="true"
+            />
+          )}
         </button>
 
         {/* 3. Notification bell */}
-        <button
-          type="button"
-          className={cn(
-            "h-9 w-9 rounded-[8px] flex items-center justify-center text-[#5F6C79] hover:text-[#10202D] hover:bg-[#F2F4F6] transition-colors cursor-pointer relative",
-            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#10202D] focus-visible:ring-offset-2"
-          )}
-          title={tTopbar("notifications")}
-          aria-label={tTopbar("notifications")}
-        >
-          <Bell className="h-5 w-5" strokeWidth={1.75} />
-          <span className="absolute top-1.5 end-1.5 h-2 w-2 rounded-full bg-[#C7A667]" />
-        </button>
+        <NotificationBell />
 
         {/* 4. Language switcher (hidden on mobile under 768px, available via User Menu on mobile) */}
         <div className="hidden md:block">

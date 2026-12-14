@@ -35,7 +35,7 @@ export { refreshAccessToken, mapApiUserToProfile };
 // Response Normalization Helpers
 // ==========================================
 
-interface RawOrderEvent extends Omit<OrderEvent, "order_id" | "by_user_id"> {
+export interface RawOrderEvent extends Omit<OrderEvent, "order_id" | "by_user_id"> {
   order_id?: string;
   by_user_id?: string | null;
   by_user?: {
@@ -45,7 +45,7 @@ interface RawOrderEvent extends Omit<OrderEvent, "order_id" | "by_user_id"> {
   } | null;
 }
 
-interface RawOrder
+export interface RawOrder
   extends Omit<
     Order,
     | "restaurant_id"
@@ -69,7 +69,7 @@ interface RawOrder
   events?: RawOrderEvent[];
 }
 
-function normalizeOrder(raw: RawOrder): Order {
+export function normalizeOrder(raw: RawOrder): Order {
   return {
     ...raw,
     customer_id: raw.customer_id ?? raw.customer?.id ?? "",
