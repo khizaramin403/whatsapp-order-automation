@@ -600,6 +600,10 @@
   "live": {
     "newOrderToast": "New order #{number}",
     "newOrderFrom": "From {customer}",
+    "kitchenOrderToast": "Kitchen order #{number}",
+    "kitchenOrderDesc": "{count} items · {type}",
+    "deliveryReadyToast": "Delivery ready #{number}",
+    "deliveryReadyDesc": "{address}",
     "viewOrder": "View",
     "soundBlockedHint": "Click anywhere on the page to enable sound alerts.",
     "statuses": {

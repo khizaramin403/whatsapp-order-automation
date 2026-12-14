@@ -26,6 +26,29 @@ function formatRelativeMinutes(
   return tK("minutesAgo", { minutes: diffMinutes });
 }
 
+function extractKitchenNotes(order: Order): string[] {
+  const genericSystemNotePattern =
+    /^(Order placed via |Status updated to |Payment marked as |Payment screenshot )/i;
+
+  const eventNotes = (order.events ?? [])
+    .map((evt) => evt.note?.trim())
+    .filter(
+      (note): note is string =>
+        typeof note === "string" &&
+        note.length > 0 &&
+        !genericSystemNotePattern.test(note)
+    );
+
+  if (order.type === "dine_in" && order.address?.trim()) {
+    const addr = order.address.trim();
+    if (!eventNotes.includes(addr)) {
+      eventNotes.unshift(addr);
+    }
+  }
+
+  return Array.from(new Set(eventNotes));
+}
+
 export const KitchenCard = React.memo(function KitchenCard({ order }: KitchenCardProps) {
   const t = useTranslations("kitchen");
   const updateStatusMutation = useUpdateOrderStatus();
@@ -36,6 +59,7 @@ export const KitchenCard = React.memo(function KitchenCard({ order }: KitchenCar
   };
 
   const isPreparing = order.status === "PREPARING";
+  const kitchenNotes = extractKitchenNotes(order);
 
   return (
     <Card className="p-5 flex flex-col justify-between bg-white border border-[#E2E5E9] rounded-[12px] shadow-[0_1px_3px_rgba(16,32,45,0.06)] hover:shadow-[0_4px_12px_rgba(16,32,45,0.08)] transition-all">
@@ -88,15 +112,19 @@ export const KitchenCard = React.memo(function KitchenCard({ order }: KitchenCar
           ))}
         </div>
 
-        {/* Kitchen Notes (if table note or special instructions exist) */}
-        {order.type === "dine_in" && order.address && (
+        {/* Kitchen Notes (table note for dine-in or special prep notes — strictly no delivery address, phone, or payment info) */}
+        {kitchenNotes.length > 0 && (
           <div className="p-3 bg-[#FBF0DA] border border-[#F4DCAC] rounded-[8px] space-y-1">
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#7A4E0B]">
               {t("notes")}
             </span>
-            <p className="text-xs font-semibold text-[#7A4E0B]">
-              {t("table")}: {order.address}
-            </p>
+            {kitchenNotes.map((note, idx) => (
+              <p key={idx} className="text-xs font-semibold text-[#7A4E0B]">
+                {order.type === "dine_in" && !note.toLowerCase().includes("table")
+                  ? `${t("table")}: ${note}`
+                  : note}
+              </p>
+            ))}
           </div>
         )}
       </div>

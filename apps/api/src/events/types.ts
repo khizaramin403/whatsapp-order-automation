@@ -27,6 +27,7 @@ export interface SseOrderEventPayload {
   orderId: string;
   restaurantId: string;
   status: OrderStatus;
+  previousStatus?: OrderStatus;
   paymentStatus: PaymentStatus;
   timestamp: string;
   order: unknown;

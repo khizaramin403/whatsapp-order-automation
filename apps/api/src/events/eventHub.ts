@@ -327,6 +327,7 @@ export class EventHub {
         orderId: event.orderId,
         restaurantId: event.restaurantId,
         status: event.status,
+        ...(event.previousStatus !== undefined ? { previousStatus: event.previousStatus } : {}),
         paymentStatus: event.paymentStatus,
         timestamp: event.timestamp,
         order: this.shapeOrder(event.order, client.role),

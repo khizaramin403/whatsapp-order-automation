@@ -1,12 +1,84 @@
 import type { QueryClient } from "@tanstack/react-query";
-import type { Order } from "@app/shared";
+import type { Order, OrderStatus, Role } from "@app/shared";
 import {
   normalizeOrder,
   type GetOrdersParams,
   type PaginatedResponse,
   type RawOrder,
 } from "./api";
+import type { LiveNotificationType } from "../stores/live.store";
 import { queryKeys } from "./query-keys";
+
+export type RoleLiveAlertKind = "owner_new_order" | "kitchen_accepted" | "delivery_ready" | null;
+
+export function getRoleLiveAlertKind(params: {
+  role: Role | undefined;
+  eventType: LiveNotificationType;
+  order: Order;
+  previousStatus?: OrderStatus | null;
+}): RoleLiveAlertKind {
+  const { role, eventType, order, previousStatus } = params;
+
+  if ((role === "owner" || role === "manager") && eventType === "order.created") {
+    return "owner_new_order";
+  }
+
+  if (
+    role === "chef" &&
+    eventType === "order.updated" &&
+    order.status === "ACCEPTED" &&
+    previousStatus !== "ACCEPTED"
+  ) {
+    return "kitchen_accepted";
+  }
+
+  if (
+    role === "rider" &&
+    eventType === "order.updated" &&
+    order.type === "delivery" &&
+    order.status === "READY" &&
+    previousStatus !== "READY"
+  ) {
+    return "delivery_ready";
+  }
+
+  return null;
+}
+
+export function isLiveNotificationRelevantForRole(params: {
+  role: Role | undefined;
+  eventType: LiveNotificationType;
+  order: Order;
+}): boolean {
+  const { role, eventType, order } = params;
+
+  if (role === "owner" || role === "manager") {
+    return true;
+  }
+
+  if (role === "chef") {
+    if (eventType !== "order.updated") return false;
+    return (
+      order.status === "ACCEPTED" ||
+      order.status === "PREPARING" ||
+      order.status === "READY" ||
+      order.status === "CANCELLED"
+    );
+  }
+
+  if (role === "rider") {
+    if (eventType !== "order.updated") return false;
+    return (
+      order.type === "delivery" &&
+      (order.status === "READY" ||
+        order.status === "OUT_FOR_DELIVERY" ||
+        order.status === "DELIVERED" ||
+        order.status === "CANCELLED")
+    );
+  }
+
+  return false;
+}
 
 function isSameLocalDay(a: Date, b: Date): boolean {
   return (

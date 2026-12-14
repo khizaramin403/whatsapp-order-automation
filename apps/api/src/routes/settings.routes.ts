@@ -33,7 +33,10 @@ export const updateSettingsSchema = z.object({
   daily_summary_email: z.boolean().optional(),
   push_notifications: z.boolean().optional(),
   sound_notifications: z.boolean().optional(),
-  notification_email: z.string().email("A valid email is required").nullable().optional(),
+  notification_email: z.preprocess(
+    (val) => (typeof val === "string" && val.trim() === "" ? null : typeof val === "string" ? val.trim() : val),
+    z.string().email("A valid email is required").nullable().optional()
+  ),
 });
 
 export const settingsRouter = Router();

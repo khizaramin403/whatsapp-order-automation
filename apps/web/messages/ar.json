@@ -600,6 +600,10 @@
   "live": {
     "newOrderToast": "طلب جديد #{number}",
     "newOrderFrom": "من {customer}",
+    "kitchenOrderToast": "طلب مطبخ #{number}",
+    "kitchenOrderDesc": "{count} أصناف · {type}",
+    "deliveryReadyToast": "طلب توصيل جاهز #{number}",
+    "deliveryReadyDesc": "{address}",
     "viewOrder": "عرض",
     "soundBlockedHint": "انقر في أي مكان بالصفحة لتفعيل التنبيهات الصوتية.",
     "statuses": {

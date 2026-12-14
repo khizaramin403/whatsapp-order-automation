@@ -39,6 +39,7 @@ export const createSettingsSchema = (messages: {
     sound_notifications: z.boolean(),
     notification_email: z
       .string()
+      .trim()
       .email(messages.emailInvalid)
       .or(z.literal("")),
   });

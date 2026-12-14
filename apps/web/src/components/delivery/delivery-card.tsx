@@ -72,20 +72,25 @@ export const DeliveryCard = React.memo(function DeliveryCard({ order }: Delivery
 
           {/* Customer info & Phone call link */}
           <div className="flex items-center justify-between gap-2">
-            <div>
+            <div className="min-w-0">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#7F8C98]">
                 {t("customer")}
               </span>
-              <p className="text-base font-semibold text-[#10202D]">
+              <p className="text-base font-semibold text-[#10202D] truncate">
                 {order.customer?.name}
               </p>
+              {order.customer?.phone && (
+                <p className="text-xs text-[#5F6C79] tabular-nums" dir="ltr">
+                  {order.customer.phone}
+                </p>
+              )}
             </div>
 
             {order.customer?.phone && (
               <a
                 href={`tel:${order.customer.phone}`}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] bg-[#F2F4F6] text-xs font-semibold text-[#7D6228] hover:bg-[#EAEFF4] transition-colors shrink-0 cursor-pointer min-h-[44px]"
-                aria-label={`Call ${order.customer.name}`}
+                aria-label={`${t("call")} ${order.customer.name}`}
               >
                 <Phone className="h-4 w-4" />
                 <span>{t("call")}</span>
@@ -121,8 +126,8 @@ export const DeliveryCard = React.memo(function DeliveryCard({ order }: Delivery
             </div>
           </div>
 
-          {/* "Cash to collect: Rs X" ONLY if payment is COD */}
-          {isCOD && (
+          {/* "Cash to collect: Rs X" ONLY if payment is COD; Paid Online pill otherwise (never payment proof) */}
+          {isCOD ? (
             <div className="p-3.5 bg-[#F4ECDC] border border-[#C7A667] rounded-[8px] flex items-center justify-between">
               <div className="flex items-center gap-2 text-[#7D6228]">
                 <Banknote className="h-5 w-5 shrink-0" />
@@ -132,6 +137,13 @@ export const DeliveryCard = React.memo(function DeliveryCard({ order }: Delivery
               </div>
               <span className="text-base font-bold text-[#10202D] tabular-nums">
                 {formattedTotal}
+              </span>
+            </div>
+          ) : (
+            <div className="px-3.5 py-2.5 bg-[#E6F2EC] border border-[#CFE6DA] rounded-[8px] flex items-center gap-2 text-[#1F5C42]">
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <span className="text-xs font-semibold">
+                {t("onlinePaid")}
               </span>
             </div>
           )}

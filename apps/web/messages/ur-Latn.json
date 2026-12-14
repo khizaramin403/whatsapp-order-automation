@@ -600,6 +600,10 @@
   "live": {
     "newOrderToast": "Naya order #{number}",
     "newOrderFrom": "Gahak: {customer}",
+    "kitchenOrderToast": "Kitchen order #{number}",
+    "kitchenOrderDesc": "{count} cheezein · {type}",
+    "deliveryReadyToast": "Delivery tayar #{number}",
+    "deliveryReadyDesc": "{address}",
     "viewOrder": "Dekhein",
     "soundBlockedHint": "Awaz ke alerts chalane ke liye safhay par kahin bhi click karein.",
     "statuses": {

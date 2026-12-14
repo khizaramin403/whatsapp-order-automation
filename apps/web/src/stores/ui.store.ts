@@ -6,12 +6,15 @@ export type OrderFilter = "all" | "cod" | "online";
 export interface UIState {
   sidebarOpen: boolean;
   soundOn: boolean;
+  soundByUser: Record<string, boolean>;
   filter: OrderFilter;
   selectedOrderId: string | null;
   mobileOpen: boolean;
   toggleSidebar: () => void;
   setSidebarOpen: (open: boolean) => void;
-  toggleSound: () => void;
+  toggleSound: (userId?: string) => boolean;
+  setSoundOn: (soundOn: boolean, userId?: string) => void;
+  syncSoundForUser: (userId: string, fallbackSound?: boolean) => void;
   setFilter: (filter: OrderFilter) => void;
   setSelectedOrderId: (id: string | null) => void;
   setMobileOpen: (open: boolean) => void;
@@ -20,15 +23,44 @@ export interface UIState {
 
 export const useUI = create<UIState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       sidebarOpen: true,
       soundOn: true,
+      soundByUser: {},
       filter: "all",
       selectedOrderId: null,
       mobileOpen: false,
       toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
       setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
-      toggleSound: () => set((state) => ({ soundOn: !state.soundOn })),
+      toggleSound: (userId) => {
+        const nextSound = !get().soundOn;
+        set((state) => ({
+          soundOn: nextSound,
+          soundByUser: userId
+            ? { ...state.soundByUser, [userId]: nextSound }
+            : state.soundByUser,
+        }));
+        return nextSound;
+      },
+      setSoundOn: (soundOn, userId) =>
+        set((state) => ({
+          soundOn,
+          soundByUser: userId
+            ? { ...state.soundByUser, [userId]: soundOn }
+            : state.soundByUser,
+        })),
+      syncSoundForUser: (userId, fallbackSound = true) =>
+        set((state) => {
+          const remembered = state.soundByUser[userId];
+          const resolved = remembered !== undefined ? remembered : fallbackSound;
+          return {
+            soundOn: resolved,
+            soundByUser:
+              remembered !== undefined
+                ? state.soundByUser
+                : { ...state.soundByUser, [userId]: resolved },
+          };
+        }),
       setFilter: (filter) => set({ filter }),
       setSelectedOrderId: (selectedOrderId) => set({ selectedOrderId }),
       setMobileOpen: (mobileOpen) => set({ mobileOpen }),
@@ -44,6 +76,7 @@ export const useUI = create<UIState>()(
       partialize: (state) => ({
         sidebarOpen: state.sidebarOpen,
         soundOn: state.soundOn,
+        soundByUser: state.soundByUser,
       }),
       onRehydrateStorage: () => (state) => {
         // Ensure sidebar is expanded by default on desktop/laptop screens (>= 768px)

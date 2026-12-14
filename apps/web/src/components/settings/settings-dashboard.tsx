@@ -15,6 +15,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import type { Restaurant } from "@app/shared";
+import { useAuth } from "@/stores/auth.store";
+import { useUI } from "@/stores/ui.store";
 import { useSettings, useUpdateSettings } from "@/hooks/use-settings";
 import { getApiErrorMessage } from "@/lib/api";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -35,6 +37,8 @@ interface SettingsFormInnerProps {
 function SettingsFormInner({ settings }: SettingsFormInnerProps) {
   const t = useTranslations("settings");
   const tErrors = useTranslations("errors");
+  const userId = useAuth((s) => s.user?.id);
+  const setSoundOn = useUI((s) => s.setSoundOn);
   const updateSettings = useUpdateSettings();
 
   const formSchema = React.useMemo(() => {
@@ -83,6 +87,7 @@ function SettingsFormInner({ settings }: SettingsFormInnerProps) {
 
   const methods = useForm<SettingsFormData>({
     resolver: zodResolver(formSchema),
+    mode: "onChange",
     defaultValues: initialValues,
   });
 
@@ -90,7 +95,14 @@ function SettingsFormInner({ settings }: SettingsFormInnerProps) {
     handleSubmit,
     formState: { isDirty, isSubmitting },
     reset,
+    setValue,
   } = methods;
+
+  React.useEffect(() => {
+    setValue("sound_notifications", settings.sound_notifications ?? true, {
+      shouldDirty: false,
+    });
+  }, [settings.sound_notifications, setValue]);
 
   // Browser beforeunload prompt when dirty
   React.useEffect(() => {
@@ -130,12 +142,16 @@ function SettingsFormInner({ settings }: SettingsFormInnerProps) {
         daily_summary_email: data.daily_summary_email,
         push_notifications: data.push_notifications,
         sound_notifications: data.sound_notifications,
-        notification_email: data.notification_email || null,
+        notification_email: data.notification_email.trim() || null,
       };
 
-      await updateSettings.mutateAsync(payload);
+      const saved = await updateSettings.mutateAsync(payload);
+      setSoundOn(saved.sound_notifications ?? data.sound_notifications, userId);
       toast.success(t("toast.saved"));
-      reset(data); // Clear dirty state
+      reset({
+        ...data,
+        notification_email: data.notification_email.trim(),
+      }); // Clear dirty state
     } catch (err) {
       toast.error(getApiErrorMessage(err, tErrors));
     }

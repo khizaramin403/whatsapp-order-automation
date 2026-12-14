@@ -5,8 +5,13 @@ import path from "node:path";
 import { QueryClient } from "@tanstack/react-query";
 import type { Order } from "@app/shared";
 import { queryKeys } from "./query-keys";
-import { upsertOrderInQueryCache } from "./live-orders-cache";
+import {
+  getRoleLiveAlertKind,
+  isLiveNotificationRelevantForRole,
+  upsertOrderInQueryCache,
+} from "./live-orders-cache";
 import { useLiveStore } from "../stores/live.store";
+import { useUI } from "../stores/ui.store";
 import type { PaginatedResponse, RawOrder } from "./api/index";
 
 function makeRawOrder(overrides: Partial<RawOrder> = {}): RawOrder {
@@ -157,5 +162,131 @@ describe("translation catalog parity for live and errors", () => {
     assert.deepEqual(collectKeys(ur.errors).sort(), collectKeys(en.errors).sort());
     assert.deepEqual(collectKeys(ar.orders.detail).sort(), collectKeys(en.orders.detail).sort());
     assert.deepEqual(collectKeys(ur.orders.detail).sort(), collectKeys(en.orders.detail).sort());
+    assert.deepEqual(collectKeys(ar.kitchen).sort(), collectKeys(en.kitchen).sort());
+    assert.deepEqual(collectKeys(ur.kitchen).sort(), collectKeys(en.kitchen).sort());
+    assert.deepEqual(collectKeys(ar.delivery).sort(), collectKeys(en.delivery).sort());
+    assert.deepEqual(collectKeys(ur.delivery).sort(), collectKeys(en.delivery).sort());
+    assert.deepEqual(collectKeys(ar.settings.notifications).sort(), collectKeys(en.settings.notifications).sort());
+    assert.deepEqual(collectKeys(ur.settings.notifications).sort(), collectKeys(en.settings.notifications).sort());
+  });
+});
+
+describe("role-based live notification filtering & per-user sound persistence", () => {
+  it("routes alerts and notifications strictly by role", () => {
+    const kitchenOrder = makeRawOrder({ id: "ord-k1", type: "dine_in", status: "ACCEPTED" }) as Order;
+    const deliveryReady = makeRawOrder({ id: "ord-d1", type: "delivery", status: "READY" }) as Order;
+    const pendingOrder = makeRawOrder({ id: "ord-p1", type: "delivery", status: "PENDING" }) as Order;
+
+    // Chef ignores order.created / payment_proof.received and only alerts on PENDING -> ACCEPTED
+    assert.equal(
+      isLiveNotificationRelevantForRole({ role: "chef", eventType: "order.created", order: pendingOrder }),
+      false
+    );
+    assert.equal(
+      isLiveNotificationRelevantForRole({ role: "chef", eventType: "payment_proof.received", order: pendingOrder }),
+      false
+    );
+    assert.equal(
+      getRoleLiveAlertKind({
+        role: "chef",
+        eventType: "order.updated",
+        order: kitchenOrder,
+        previousStatus: "PENDING",
+      }),
+      "kitchen_accepted"
+    );
+    assert.equal(
+      getRoleLiveAlertKind({
+        role: "chef",
+        eventType: "order.updated",
+        order: kitchenOrder,
+        previousStatus: "ACCEPTED",
+      }),
+      null
+    );
+
+    // Rider ignores dine-in READY, ignores order.created, and alerts only on delivery -> READY
+    assert.equal(
+      isLiveNotificationRelevantForRole({
+        role: "rider",
+        eventType: "order.updated",
+        order: makeRawOrder({ type: "dine_in", status: "READY" }) as Order,
+      }),
+      false
+    );
+    assert.equal(
+      getRoleLiveAlertKind({
+        role: "rider",
+        eventType: "order.updated",
+        order: deliveryReady,
+        previousStatus: "PREPARING",
+      }),
+      "delivery_ready"
+    );
+
+    // Owner/manager receives all event types and toasts on order.created
+    assert.equal(
+      isLiveNotificationRelevantForRole({ role: "owner", eventType: "payment_proof.received", order: pendingOrder }),
+      true
+    );
+    assert.equal(
+      getRoleLiveAlertKind({
+        role: "manager",
+        eventType: "order.created",
+        order: pendingOrder,
+      }),
+      "owner_new_order"
+    );
+  });
+
+  it("remembers sound setting per user and syncs topbar soundOn slice", () => {
+    useUI.setState({ soundOn: true, soundByUser: {} });
+
+    useUI.getState().syncSoundForUser("user-owner", false);
+    assert.equal(useUI.getState().soundOn, false);
+
+    useUI.getState().syncSoundForUser("user-chef", true);
+    assert.equal(useUI.getState().soundOn, true);
+
+    useUI.getState().toggleSound("user-chef");
+    assert.equal(useUI.getState().soundOn, false);
+    assert.equal(useUI.getState().soundByUser["user-chef"], false);
+
+    // Owner toggling sound in settings updates both soundOn and user-owner memory
+    useUI.getState().setSoundOn(true, "user-owner");
+    assert.equal(useUI.getState().soundOn, true);
+
+    // Switching back to user-chef restores chef's remembered muted setting
+    useUI.getState().syncSoundForUser("user-chef", true);
+    assert.equal(useUI.getState().soundOn, false);
+  });
+
+  it("moves orders into and out of kitchen and delivery filters via setQueryData", () => {
+    const qc = new QueryClient();
+    const key = queryKeys.orders.list({ pageSize: 100 });
+    qc.setQueryData<PaginatedResponse<Order>>(key, {
+      data: [makeRawOrder({ id: "ord-flow", type: "delivery", status: "PENDING" }) as Order],
+      meta: { page: 1, pageSize: 100, total: 1, totalPages: 1 },
+    });
+
+    const getKitchen = () =>
+      (qc.getQueryData<PaginatedResponse<Order>>(key)?.data ?? []).filter(
+        (o) => o.status === "ACCEPTED" || o.status === "PREPARING"
+      );
+    const getDelivery = () =>
+      (qc.getQueryData<PaginatedResponse<Order>>(key)?.data ?? []).filter(
+        (o) => o.type === "delivery" && (o.status === "READY" || o.status === "OUT_FOR_DELIVERY")
+      );
+
+    assert.equal(getKitchen().length, 0);
+    upsertOrderInQueryCache(qc, makeRawOrder({ id: "ord-flow", type: "delivery", status: "ACCEPTED" }));
+    assert.equal(getKitchen().length, 1);
+
+    upsertOrderInQueryCache(qc, makeRawOrder({ id: "ord-flow", type: "delivery", status: "READY" }));
+    assert.equal(getKitchen().length, 0);
+    assert.equal(getDelivery().length, 1);
+
+    upsertOrderInQueryCache(qc, makeRawOrder({ id: "ord-flow", type: "delivery", status: "DELIVERED" }));
+    assert.equal(getDelivery().length, 0);
   });
 });

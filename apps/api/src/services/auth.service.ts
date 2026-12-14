@@ -26,6 +26,7 @@ export interface UserSummary {
   restaurant?: {
     id: string;
     name: string;
+    sound_notifications: boolean;
   } | null;
 }
 
@@ -110,6 +111,7 @@ export class AuthService {
       language: user.language,
       avatar_key: user.avatar_key,
       restaurant_id: user.restaurant_id,
+      restaurant: user.restaurant,
     };
 
     return {

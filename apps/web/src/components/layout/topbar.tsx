@@ -2,13 +2,17 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Menu, Volume2, VolumeX } from "lucide-react";
+import type { Restaurant } from "@app/shared";
 
 import { useUI } from "@/stores/ui.store";
 import { useAuth } from "@/stores/auth.store";
 import { useLiveStore } from "@/stores/live.store";
 import { unlockAudio } from "@/lib/audio";
+import { updateSettings } from "@/lib/api";
+import { queryKeys } from "@/lib/query-keys";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { UserMenu } from "@/components/layout/user-menu";
 import { NotificationBell } from "@/components/layout/notification-bell";
@@ -25,6 +29,7 @@ export function Topbar({ connectionStatus: connectionStatusProp }: TopbarProps) 
   const tTopbar = useTranslations("topbar");
   const tLive = useTranslations("live");
   const pathname = usePathname();
+  const queryClient = useQueryClient();
 
   // Narrow selectors (PERFORMANCE.md)
   const setMobileOpen = useUI((s) => s.setMobileOpen);
@@ -109,10 +114,22 @@ export function Topbar({ connectionStatus: connectionStatusProp }: TopbarProps) 
         <button
           type="button"
           onClick={() => {
-            toggleSound();
+            const nextSound = toggleSound(user?.id);
             void unlockAudio().then((unlocked) => {
               if (unlocked) setAudioBlocked(false);
             });
+            if (user?.role === "owner") {
+              queryClient.setQueryData<Restaurant>(queryKeys.settings.all, (prev) =>
+                prev ? { ...prev, sound_notifications: nextSound } : prev
+              );
+              void updateSettings({ sound_notifications: nextSound })
+                .then((updated) => {
+                  queryClient.setQueryData(queryKeys.settings.all, updated);
+                })
+                .catch(() => {
+                  // Ignore background sync failure; user local preference stays applied
+                });
+            }
           }}
           className={cn(
             "hidden md:flex h-9 w-9 rounded-[8px] items-center justify-center text-[#5F6C79] hover:text-[#10202D] hover:bg-[#F2F4F6] transition-colors cursor-pointer relative",

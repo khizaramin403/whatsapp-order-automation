@@ -27,6 +27,7 @@ export interface ApiUserDto {
   restaurant?: {
     id: string;
     name: string;
+    sound_notifications?: boolean;
   } | null;
 }
 

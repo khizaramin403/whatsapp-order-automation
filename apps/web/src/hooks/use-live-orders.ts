@@ -5,14 +5,18 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { fetchEventSource } from "@microsoft/fetch-event-source";
-import type { OrderStatus, PaymentStatus } from "@app/shared";
+import type { Order, OrderStatus, PaymentStatus } from "@app/shared";
 
 import { useAuth } from "@/stores/auth.store";
 import { useUI } from "@/stores/ui.store";
 import { useLiveStore, type LiveNotificationType } from "@/stores/live.store";
-import { refreshAccessToken, type RawOrder } from "@/lib/api";
+import { refreshAccessToken, type PaginatedResponse, type RawOrder } from "@/lib/api";
 import { queryKeys } from "@/lib/query-keys";
-import { upsertOrderInQueryCache } from "@/lib/live-orders-cache";
+import {
+  getRoleLiveAlertKind,
+  isLiveNotificationRelevantForRole,
+  upsertOrderInQueryCache,
+} from "@/lib/live-orders-cache";
 import { playOrderChime, unlockAudio } from "@/lib/audio";
 import { toast } from "@/components/ui/sonner";
 
@@ -24,6 +28,7 @@ interface SseEventPayload {
   orderId: string;
   restaurantId: string;
   status: OrderStatus;
+  previousStatus?: OrderStatus;
   paymentStatus: PaymentStatus;
   timestamp: string;
   order: RawOrder;
@@ -83,6 +88,7 @@ export function useLiveOrders(): void {
   const router = useRouter();
   const queryClient = useQueryClient();
   const tLive = useTranslations("live");
+  const tKitchen = useTranslations("kitchen");
 
   const accessToken = useAuth((s) => s.accessToken);
   const userId = useAuth((s) => s.user?.id);
@@ -199,7 +205,27 @@ export function useLiveOrders(): void {
 
               if (!payload?.order) return;
 
+              const detailCached = queryClient.getQueryData<Order>(
+                queryKeys.orders.detail(payload.orderId)
+              );
+              const cachedListOrder = queryClient
+                .getQueriesData<PaginatedResponse<Order>>({ queryKey: queryKeys.orders.lists() })
+                .flatMap(([, list]) => list?.data ?? [])
+                .find((item) => item.id === payload.orderId);
+              const previousStatus =
+                payload.previousStatus ?? detailCached?.status ?? cachedListOrder?.status ?? null;
+
               const normalizedOrder = upsertOrderInQueryCache(queryClient, payload.order);
+              if (
+                !isLiveNotificationRelevantForRole({
+                  role: userRole,
+                  eventType: payload.type,
+                  order: normalizedOrder,
+                })
+              ) {
+                return;
+              }
+
               const eventId = `${payload.type}-${payload.orderId}-${payload.timestamp}-${++eventCounterRef.current}`;
 
               pushNotification({
@@ -212,8 +238,18 @@ export function useLiveOrders(): void {
                 timestamp: payload.timestamp || new Date().toISOString(),
               });
 
-              const isOwnerOrManager = userRole === "owner" || userRole === "manager";
-              if (payload.type === "order.created" && isOwnerOrManager) {
+              const alertKind = getRoleLiveAlertKind({
+                role: userRole,
+                eventType: payload.type,
+                order: normalizedOrder,
+                previousStatus,
+              });
+
+              if (!alertKind) {
+                return;
+              }
+
+              if (alertKind === "owner_new_order") {
                 toast(tLive("newOrderToast", { number: String(normalizedOrder.number) }), {
                   description: normalizedOrder.customer?.name
                     ? tLive("newOrderFrom", { customer: normalizedOrder.customer.name })
@@ -231,20 +267,57 @@ export function useLiveOrders(): void {
                     },
                   },
                 });
-
-                if (useUI.getState().soundOn) {
-                  void playOrderChime().then((result) => {
-                    if (result.blocked) {
-                      setAudioBlocked(true);
-                      if (!audioHintShownRef.current) {
-                        audioHintShownRef.current = true;
-                        toast.info(tLive("soundBlockedHint"));
+              } else if (alertKind === "kitchen_accepted") {
+                const orderTypeLabel =
+                  normalizedOrder.type === "dine_in" ? tKitchen("dineIn") : tKitchen("delivery");
+                toast(tLive("kitchenOrderToast", { number: String(normalizedOrder.number) }), {
+                  description: tLive("kitchenOrderDesc", {
+                    count: normalizedOrder.items?.length ?? 0,
+                    type: orderTypeLabel,
+                  }),
+                  action: {
+                    label: tLive("viewOrder"),
+                    onClick: () => {
+                      if (
+                        typeof window !== "undefined" &&
+                        !window.location.pathname.startsWith("/kitchen")
+                      ) {
+                        router.push("/kitchen");
                       }
-                    } else if (result.played) {
-                      setAudioBlocked(false);
+                    },
+                  },
+                });
+              } else if (alertKind === "delivery_ready") {
+                toast(tLive("deliveryReadyToast", { number: String(normalizedOrder.number) }), {
+                  description: normalizedOrder.address
+                    ? tLive("deliveryReadyDesc", { address: normalizedOrder.address })
+                    : undefined,
+                  action: {
+                    label: tLive("viewOrder"),
+                    onClick: () => {
+                      if (
+                        typeof window !== "undefined" &&
+                        !window.location.pathname.startsWith("/delivery")
+                      ) {
+                        router.push("/delivery");
+                      }
+                    },
+                  },
+                });
+              }
+
+              if (useUI.getState().soundOn) {
+                void playOrderChime().then((result) => {
+                  if (result.blocked) {
+                    setAudioBlocked(true);
+                    if (!audioHintShownRef.current) {
+                      audioHintShownRef.current = true;
+                      toast.info(tLive("soundBlockedHint"));
                     }
-                  });
-                }
+                  } else if (result.played) {
+                    setAudioBlocked(false);
+                  }
+                });
               }
             },
             onclose() {
@@ -301,6 +374,7 @@ export function useLiveOrders(): void {
     queryClient,
     router,
     tLive,
+    tKitchen,
     setConnectionStatus,
     pushNotification,
     setAudioBlocked,

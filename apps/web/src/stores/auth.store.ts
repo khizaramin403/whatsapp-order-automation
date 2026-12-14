@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { Role, SupportedLanguage } from "@app/shared";
+import { useUI } from "./ui.store";
 
 export type UserRole = Role;
 
@@ -14,6 +15,7 @@ export interface UserProfile {
   restaurant?: {
     id: string;
     name: string;
+    sound_notifications?: boolean;
   } | null;
 }
 
@@ -33,8 +35,10 @@ export const useAuth = create<AuthState>()((set) => ({
   accessToken: null,
   user: null,
   isInitialized: false,
-  setAuth: (accessToken, user) =>
-    set({ accessToken, user, isInitialized: true }),
+  setAuth: (accessToken, user) => {
+    useUI.getState().syncSoundForUser(user.id, user.restaurant?.sound_notifications ?? true);
+    set({ accessToken, user, isInitialized: true });
+  },
   setAccessToken: (accessToken) => set({ accessToken }),
   setUserLanguage: (language) =>
     set((state) => ({
