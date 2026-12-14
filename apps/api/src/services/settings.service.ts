@@ -7,6 +7,9 @@ import {
 import { AppError } from "../utils/errors";
 import { AccessTokenPayload } from "./auth.service";
 import { CacheService } from "./cache.service";
+import { upsertHotelDailySummarySchedule } from "../queues/email.queue";
+import { logger } from "../utils/logger";
+import { sanitizeErrorForLog } from "../utils/mask";
 
 export class SettingsService {
   constructor(private readonly settingsRepo: SettingsRepository = settingsRepository) {}
@@ -45,6 +48,22 @@ export class SettingsService {
 
     const updated = await this.settingsRepo.updateSettings(restaurantId, input, user.userId);
     await CacheService.del(`cache:settings:${restaurantId}`);
+
+    if (input.daily_summary_email !== undefined || input.timezone !== undefined) {
+      try {
+        await upsertHotelDailySummarySchedule(
+          updated.id,
+          updated.timezone,
+          updated.daily_summary_email
+        );
+      } catch (err) {
+        logger.warn(
+          { error: sanitizeErrorForLog(err), restaurantId },
+          "Failed to update daily summary schedule after settings update (non-fatal)"
+        );
+      }
+    }
+
     return updated;
   }
 }

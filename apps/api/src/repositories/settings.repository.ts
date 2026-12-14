@@ -126,17 +126,38 @@ export class SettingsRepository {
         },
       });
 
-      if (userId && input.push_notifications !== undefined) {
+      if (
+        userId &&
+        (input.push_notifications !== undefined ||
+          input.email_notifications !== undefined ||
+          input.daily_summary_email !== undefined)
+      ) {
         await tx.notificationSetting.upsert({
           where: { user_id: userId },
           create: {
             restaurant_id: restaurantId,
             user_id: userId,
-            push_enabled: input.push_notifications,
+            ...(input.push_notifications !== undefined
+              ? { push_enabled: input.push_notifications }
+              : {}),
+            ...(input.email_notifications !== undefined
+              ? { email_on_new_order: input.email_notifications }
+              : {}),
+            ...(input.daily_summary_email !== undefined
+              ? { daily_summary: input.daily_summary_email }
+              : {}),
           },
           update: {
             restaurant_id: restaurantId,
-            push_enabled: input.push_notifications,
+            ...(input.push_notifications !== undefined
+              ? { push_enabled: input.push_notifications }
+              : {}),
+            ...(input.email_notifications !== undefined
+              ? { email_on_new_order: input.email_notifications }
+              : {}),
+            ...(input.daily_summary_email !== undefined
+              ? { daily_summary: input.daily_summary_email }
+              : {}),
           },
         });
       }

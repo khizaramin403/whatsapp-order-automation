@@ -23,6 +23,10 @@ import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider, ReadPaymentProofResult } from "../storage/storageProvider";
 import { eventPublisher, type IEventPublisher } from "../events/eventPublisher";
 import { safeEnqueuePushNotification, type PushEnqueuer } from "../queues/push.queue";
+import {
+  enqueueNewOrderEmailIfEnabled,
+  type NewOrderEmailEnqueuer,
+} from "../queues/email.queue";
 
 export interface CreateOrderItemInput {
   menu_item_id: string;
@@ -45,7 +49,8 @@ export class OrderService {
     private readonly orderRepo: OrderRepository = orderRepository,
     private readonly storage: IStorageProvider = storageProvider,
     private readonly publisher: IEventPublisher = eventPublisher,
-    private readonly pushEnqueuer: PushEnqueuer = safeEnqueuePushNotification
+    private readonly pushEnqueuer: PushEnqueuer = safeEnqueuePushNotification,
+    private readonly emailEnqueuer: NewOrderEmailEnqueuer = enqueueNewOrderEmailIfEnabled
   ) {}
 
   private getEffectiveRestaurantId(user: AccessTokenPayload): string {
@@ -292,6 +297,8 @@ export class OrderService {
       orderNumber: created.number,
       totalMinor: created.total,
     });
+
+    await this.emailEnqueuer(created.restaurant_id, created.id);
 
     return created;
   }

@@ -79,6 +79,29 @@ const envSchema = z
         "VAPID_SUBJECT must start with mailto: or https://"
       )
       .default("mailto:admin@example.com"),
+
+    // Email / SMTP (Step 5.4)
+    SMTP_HOST: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(1, "SMTP_HOST is invalid").optional()
+    ),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_USER: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(1, "SMTP_USER is invalid").optional()
+    ),
+    SMTP_PASSWORD: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(1, "SMTP_PASSWORD is invalid").optional()
+    ),
+    MAIL_FROM: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(3, "MAIL_FROM is invalid").optional()
+    ),
+    APP_BASE_URL: z
+      .string()
+      .url("APP_BASE_URL must be a valid URL")
+      .default("http://localhost:3000"),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {
@@ -136,6 +159,15 @@ const envSchema = z
           code: z.ZodIssueCode.custom,
           message: "In production, VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are required",
           path: ["VAPID_PUBLIC_KEY"],
+        });
+      }
+
+      if (!data.SMTP_HOST || !data.SMTP_USER || !data.SMTP_PASSWORD || !data.MAIL_FROM) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "In production, SMTP_HOST, SMTP_USER, SMTP_PASSWORD, and MAIL_FROM are required",
+          path: ["SMTP_HOST"],
         });
       }
     }
