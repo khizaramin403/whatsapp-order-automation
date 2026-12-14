@@ -9,6 +9,7 @@
     "worker:start": "node dist/worker.js",
     "whatsapp:connect": "tsx src/scripts/connectWhatsapp.ts",
     "whatsapp:simulate": "tsx src/scripts/simulateWhatsapp.ts",
+    "events:watch": "tsx src/scripts/watchEvents.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",

@@ -11,6 +11,7 @@ import {
 import type { WhatsappInboundJobData } from "../queues/whatsapp.queue";
 import { enqueueOutboundMessage } from "../queues/whatsappOutbound.queue";
 import { OrderService, orderService } from "../services/order.service";
+import { eventPublisher, type IEventPublisher } from "../events/eventPublisher";
 import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider } from "../storage/storageProvider";
 import { logger } from "../utils/logger";
@@ -226,6 +227,7 @@ export interface BotRunnerDeps {
   waRepo?: WhatsappRepository;
   orderRepo?: OrderRepository;
   orderSvc?: OrderService;
+  publisher?: IEventPublisher;
   storage?: IStorageProvider;
   whatsappClient?: IWhatsappClient;
   dispatchAction?: BotActionDispatcher;
@@ -242,6 +244,7 @@ export async function handleInboundMessage(
   const waRepo = deps.waRepo ?? whatsappRepository;
   const orderRepo = deps.orderRepo ?? orderRepository;
   const orderSvc = deps.orderSvc ?? orderService;
+  const publisher = deps.publisher ?? eventPublisher;
   const storage = deps.storage ?? storageProvider;
   const whatsappClient = deps.whatsappClient ?? metaWhatsappClient;
   const dispatchAction = deps.dispatchAction ?? defaultQueueDispatcher;
@@ -492,6 +495,12 @@ export async function handleInboundMessage(
         address: effect.address,
         note: effect.note,
         payment_proof_storage_key: stored.storageKey,
+      });
+
+      await publisher.publishOrderEvent({
+        type: "payment_proof.received",
+        order: createdOrder,
+        statusChanged: false,
       });
 
       const confirmedContext: ConversationContext = {

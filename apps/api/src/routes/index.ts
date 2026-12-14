@@ -6,6 +6,7 @@ import { teamRouter } from "./team.routes";
 import { settingsRouter } from "./settings.routes";
 import { analyticsRouter } from "./analytics.routes";
 import { webhookRouter } from "./webhook.routes";
+import { eventsRouter } from "./events.routes";
 
 export const apiV1Router = Router();
 
@@ -40,5 +41,8 @@ apiV1Router.use("/analytics", analyticsRouter);
 
 // Webhook routes (/api/v1/webhooks)
 apiV1Router.use("/webhooks", webhookRouter);
+
+// Live SSE event stream (/api/v1/events)
+apiV1Router.use("/events", eventsRouter);
 
 export default apiV1Router;

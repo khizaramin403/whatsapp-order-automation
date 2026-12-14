@@ -11,6 +11,8 @@ export interface AccessTokenPayload {
   userId: string;
   restaurantId: string | null;
   role: Role;
+  iat?: number;
+  exp?: number;
 }
 
 export interface UserSummary {

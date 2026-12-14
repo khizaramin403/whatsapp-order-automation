@@ -833,5 +833,31 @@ export const openapiDocument = {
         },
       },
     },
+
+    // ==========================================
+    // Live Events (SSE)
+    // ==========================================
+    "/api/v1/events": {
+      get: {
+        tags: ["Events"],
+        summary: "Subscribe to Live Order Events (SSE)",
+        description:
+          "Server-Sent Events stream for live dashboard updates (order.created, order.updated, payment_proof.received, auth_expired). Uses BearerAuth and enforces tenant isolation, role filtering, role-based data shaping, 25s heartbeats, and max 5 concurrent streams per user.",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          200: {
+            description: "SSE stream (`text/event-stream`)",
+            content: {
+              "text/event-stream": {
+                schema: { type: "string" },
+              },
+            },
+          },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+          429: { description: "Rate limit or concurrent stream limit exceeded" },
+        },
+      },
+    },
   },
 };

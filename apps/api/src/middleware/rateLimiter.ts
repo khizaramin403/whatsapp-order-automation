@@ -61,17 +61,20 @@ export const loginLimiter = createLimiter({
   },
 });
 
+function getUserOrIpKey(req: Request): string {
+  const userId =
+    (req as Request & { user?: { id?: string; userId?: string } }).user?.id ||
+    (req as Request & { user?: { id?: string; userId?: string } }).user?.userId;
+  if (userId) return `user_${userId}`;
+  return req.ip || req.socket.remoteAddress || "unknown";
+}
+
 // Preset: dashboard APIs (100 per minute, keyed by user id)
 export const dashboardLimiter = createLimiter({
   windowMs: 60 * 1000,
   max: 100,
   prefix: "rl:dashboard:",
-  keyGenerator: (req: Request) => {
-    const userId = (req as Request & { user?: { id?: string; userId?: string } }).user?.id ||
-      (req as Request & { user?: { id?: string; userId?: string } }).user?.userId;
-    if (userId) return `user_${userId}`;
-    return req.ip || req.socket.remoteAddress || "unknown";
-  },
+  keyGenerator: getUserOrIpKey,
 });
 
 // Preset: webhook (high limit, keyed by IP)
@@ -80,4 +83,12 @@ export const webhookLimiter = createLimiter({
   max: 1000,
   prefix: "rl:webhook:",
   keyGenerator: (req: Request) => req.ip || req.socket.remoteAddress || "unknown",
+});
+
+// Preset: SSE live event stream connections (30 per minute, keyed by user id)
+export const eventsLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 30,
+  prefix: "rl:events:",
+  keyGenerator: getUserOrIpKey,
 });

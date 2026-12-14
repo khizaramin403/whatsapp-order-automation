@@ -21,6 +21,7 @@ import { AccessTokenPayload } from "./auth.service";
 import { parsePagination, buildPaginationMeta, PaginationMeta } from "../utils/pagination";
 import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider, ReadPaymentProofResult } from "../storage/storageProvider";
+import { eventPublisher, type IEventPublisher } from "../events/eventPublisher";
 
 export interface CreateOrderItemInput {
   menu_item_id: string;
@@ -41,7 +42,8 @@ export interface CreateOrderInput {
 export class OrderService {
   constructor(
     private readonly orderRepo: OrderRepository = orderRepository,
-    private readonly storage: IStorageProvider = storageProvider
+    private readonly storage: IStorageProvider = storageProvider,
+    private readonly publisher: IEventPublisher = eventPublisher
   ) {}
 
   private getEffectiveRestaurantId(user: AccessTokenPayload): string {
@@ -210,6 +212,13 @@ export class OrderService {
       note,
     });
 
+    await this.publisher.publishOrderEvent({
+      type: "order.updated",
+      order: updated,
+      previousStatus: order.status,
+      statusChanged: true,
+    });
+
     return this.shapeOrderForRole(updated, user.role);
   }
 
@@ -242,6 +251,13 @@ export class OrderService {
       note: `Payment marked as ${paymentStatus}`,
     });
 
+    await this.publisher.publishOrderEvent({
+      type: "order.updated",
+      order: updated,
+      previousStatus: order.status,
+      statusChanged: false,
+    });
+
     return this.shapeOrderForRole(updated, user.role);
   }
 
@@ -259,7 +275,15 @@ export class OrderService {
       throw AppError.badRequest("Order must contain at least one item");
     }
 
-    return this.orderRepo.createOrderFromMenuItems(restaurantId, input);
+    const created = await this.orderRepo.createOrderFromMenuItems(restaurantId, input);
+
+    await this.publisher.publishOrderEvent({
+      type: "order.created",
+      order: created,
+      statusChanged: true,
+    });
+
+    return created;
   }
 
   /**
@@ -321,6 +345,13 @@ export class OrderService {
         note: "Cancelled by customer via WhatsApp",
       }
     );
+
+    await this.publisher.publishOrderEvent({
+      type: "order.updated",
+      order: updated,
+      previousStatus: order.status,
+      statusChanged: true,
+    });
 
     return { cancelled: true, order: updated };
   }
