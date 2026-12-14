@@ -197,6 +197,8 @@
       "notReceived": "Not received",
       "screenshotDisclaimer": "The screenshot is only a hint, confirm the money in your bank or wallet app.",
       "timeline": "Order Journey",
+      "customerNotified": "Customer notified on WhatsApp",
+      "customerNotNotifiedWindowClosed": "Customer not notified (24h window closed)",
       "close": "Close"
     },
     "live": {

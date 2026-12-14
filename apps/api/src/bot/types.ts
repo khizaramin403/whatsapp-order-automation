@@ -145,6 +145,10 @@ export interface BotTurnInput {
     number: string;
     status: string;
   } | null;
+  latestNotReceivedOnlineOrder?: {
+    id: string;
+    number: string;
+  } | null;
   hotel: BotHotelSettings;
   menu: BotMenuData;
   inbound: InboundBotInput;
@@ -174,6 +178,13 @@ export type BotSideEffect =
       type: "cancel_last_order";
       orderId: string;
       orderNumber: string;
+    }
+  | {
+      type: "reupload_payment_proof";
+      orderId: string;
+      orderNumber: string;
+      mediaId: string;
+      mimeTypeHint?: string | null;
     };
 
 export interface BotStepResult {

@@ -97,5 +97,15 @@
   "hours.days.thursday": "الخميس",
   "hours.days.friday": "الجمعة",
   "hours.days.saturday": "السبت",
-  "hours.days.sunday": "الأحد"
+  "hours.days.sunday": "الأحد",
+  "order.statusAccepted": "✅ خبر سار! قبل *{{hotelName}}* طلبك رقم *#{{orderNumber}}*.",
+  "order.statusPreparing": "👨‍🍳 يقوم *{{hotelName}}* الآن بتحضير طلبك رقم *#{{orderNumber}}*.",
+  "order.statusReadyDineIn": "🍽️ طلبك المحلي رقم *#{{orderNumber}}* في *{{hotelName}}* جاهز الآن!",
+  "order.statusOutForDelivery": "🛵 طلبك رقم *#{{orderNumber}}* من *{{hotelName}}* خرج للتوصيل الآن!",
+  "order.statusDelivered": "📦 تم تسليم طلبك رقم *#{{orderNumber}}* من *{{hotelName}}*. بالعافية!",
+  "order.statusRejected": "❌ عذراً، لم يتم قبول طلبك رقم *#{{orderNumber}}* في *{{hotelName}}*. يرجى التواصل معنا أو كتابة 'موظف' للمساعدة.",
+  "order.statusCancelled": "🚫 تم إلغاء طلبك رقم *#{{orderNumber}}* في *{{hotelName}}*.",
+  "payment.statusVerified": "✅ تم التحقق من الدفع للطلب رقم *#{{orderNumber}}* في *{{hotelName}}*. شكراً لك!",
+  "payment.statusNotReceived": "⚠️ لم يتمكن *{{hotelName}}* من تأكيد الدفع للطلب رقم *#{{orderNumber}}*. يرجى إرسال صورة إيصال أوضح هنا أو التواصل مع الفندق (أو اكتب 'موظف').",
+  "payment.proofReuploaded": "✅ شكراً لك! تم استلام صورة الدفع الجديدة للطلب رقم *#{{orderNumber}}*. سيقوم مالك *{{hotelName}}* بمراجعتها مرة أخرى قريباً."
 }

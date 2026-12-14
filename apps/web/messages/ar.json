@@ -197,6 +197,8 @@
       "notReceived": "لم يتم الاستلام",
       "screenshotDisclaimer": "لقطة الشاشة هي مجرد إشعار مبدئي، يرجى تأكيد استلام المبلغ في تطبيق البنك الخاص بك.",
       "timeline": "مسار مراحل الطلب",
+      "customerNotified": "تم إشعار العميل عبر واتساب",
+      "customerNotNotifiedWindowClosed": "لم يتم إشعار العميل (انتهت مهلة الـ 24 ساعة)",
       "close": "إغلاق"
     },
     "live": {

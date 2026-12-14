@@ -781,6 +781,46 @@ function executeBotTurn(input: BotTurnInput): BotStepResult {
       }
     : rawContext;
 
+  // Payment proof re-upload for an existing online order whose payment was marked "not_received"
+  if (
+    currentState !== "AWAITING_SCREENSHOT" &&
+    input.latestNotReceivedOnlineOrder &&
+    (input.inbound.type === "image" || input.inbound.type === "document") &&
+    input.inbound.media?.id
+  ) {
+    const mimeHint = normalizeProofMimeType(input.inbound.media.mimeType);
+    if (mimeHint && !ALLOWED_PROOF_MIME_TYPES.has(mimeHint)) {
+      return {
+        markReadWaMessageId: input.inbound.waMessageId,
+        nextState: currentState ?? "CONFIRMED",
+        nextContext: context,
+        nextCart: input.conversation?.cart_json ?? null,
+        ...(humanExpired ? { setHumanUntil: null } : {}),
+        outboundActions: [
+          { type: "send_text", body: t(activeLanguage, "payment.invalidProofType") },
+        ],
+      };
+    }
+
+    return {
+      markReadWaMessageId: input.inbound.waMessageId,
+      nextState: currentState ?? "CONFIRMED",
+      nextContext: context,
+      nextCart: input.conversation?.cart_json ?? null,
+      ...(humanExpired ? { setHumanUntil: null } : {}),
+      outboundActions: [],
+      sideEffects: [
+        {
+          type: "reupload_payment_proof",
+          orderId: input.latestNotReceivedOnlineOrder.id,
+          orderNumber: input.latestNotReceivedOnlineOrder.number,
+          mediaId: input.inbound.media.id,
+          mimeTypeHint: input.inbound.media.mimeType,
+        },
+      ],
+    };
+  }
+
   // Opening hours gate: when closed, do not advance order steps; reply with hours & next open time
   if (!hoursStatus.isOpen) {
     return {

@@ -133,6 +133,7 @@ export interface OrderEvent {
   by_user_id: string | null;
   by_user_name?: string | null;
   note?: string | null;
+  customer_notified?: boolean | null;
   created_at: Date | string;
 }
 

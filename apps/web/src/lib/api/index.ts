@@ -87,6 +87,7 @@ export function normalizeOrder(raw: RawOrder): Order {
       by_user_id: evt.by_user_id ?? evt.by_user?.id ?? null,
       by_user_name: evt.by_user_name ?? evt.by_user?.name ?? null,
       note: evt.note ?? null,
+      customer_notified: evt.customer_notified ?? null,
       created_at: evt.created_at,
     })),
   };

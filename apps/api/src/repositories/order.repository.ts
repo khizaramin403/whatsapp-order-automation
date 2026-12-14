@@ -66,6 +66,7 @@ const orderIncludes = {
       status: true,
       by_user_id: true,
       note: true,
+      customer_notified: true,
       created_at: true,
       by_user: {
         select: {
@@ -77,6 +78,7 @@ const orderIncludes = {
     },
   },
   payment_proofs: {
+    orderBy: { created_at: "desc" as const },
     select: {
       id: true,
       storage_key: true,
@@ -167,12 +169,100 @@ export class OrderRepository {
     });
   }
 
+  async findRestaurantName(restaurantId: string): Promise<string | null> {
+    this.assertRestaurantId(restaurantId);
+    const restaurant = await prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { name: true },
+    });
+    return restaurant?.name ?? null;
+  }
+
+  async findLatestNotReceivedOnlineOrder(
+    restaurantId: string,
+    customerId: string
+  ): Promise<{ id: string; number: string; payment_status: PaymentStatus } | null> {
+    this.assertRestaurantId(restaurantId);
+
+    const latestOnline = await prisma.order.findFirst({
+      where: {
+        restaurant_id: restaurantId,
+        customer_id: customerId,
+        payment_method: PaymentMethod.online,
+        status: { notIn: [OrderStatus.CANCELLED, OrderStatus.REJECTED] },
+      },
+      orderBy: { created_at: "desc" },
+      select: {
+        id: true,
+        number: true,
+        payment_status: true,
+      },
+    });
+
+    if (!latestOnline || latestOnline.payment_status !== PaymentStatus.not_received) {
+      return null;
+    }
+
+    return latestOnline;
+  }
+
+  async attachReuploadedPaymentProof(
+    restaurantId: string,
+    orderId: string,
+    storageKey: string
+  ): Promise<{ order: OrderWithRelations; proofId: string; eventId: string }> {
+    this.assertRestaurantId(restaurantId);
+
+    return prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findFirst({
+        where: { id: orderId, restaurant_id: restaurantId },
+      });
+      if (!existing) {
+        throw AppError.notFound("Order not found");
+      }
+
+      const proof = await tx.paymentProof.create({
+        data: {
+          restaurant_id: restaurantId,
+          order_id: orderId,
+          storage_key: storageKey,
+        },
+      });
+
+      await tx.order.update({
+        where: { id: orderId, restaurant_id: restaurantId },
+        data: { payment_status: PaymentStatus.pending_check },
+      });
+
+      const createdEvent = await tx.orderEvent.create({
+        data: {
+          restaurant_id: restaurantId,
+          order_id: orderId,
+          status: existing.status,
+          by_user_id: null,
+          note: "Customer re-uploaded payment screenshot via WhatsApp",
+        },
+      });
+
+      const updated = await tx.order.findFirstOrThrow({
+        where: { id: orderId, restaurant_id: restaurantId },
+        include: orderIncludes,
+      });
+
+      return {
+        order: updated,
+        proofId: proof.id,
+        eventId: createdEvent.id,
+      };
+    });
+  }
+
   async updateStatus(
     restaurantId: string,
     orderId: string,
     status: OrderStatus,
     eventData: { byUserId: string | null; note?: string }
-  ): Promise<OrderWithRelations> {
+  ): Promise<{ order: OrderWithRelations; eventId: string }> {
     this.assertRestaurantId(restaurantId);
 
     return prisma.$transaction(async (tx) => {
@@ -185,13 +275,12 @@ export class OrderRepository {
         throw AppError.notFound("Order not found");
       }
 
-      const updated = await tx.order.update({
+      await tx.order.update({
         where: { id: orderId, restaurant_id: restaurantId },
         data: { status },
-        include: orderIncludes,
       });
 
-      await tx.orderEvent.create({
+      const createdEvent = await tx.orderEvent.create({
         data: {
           restaurant_id: restaurantId,
           order_id: orderId,
@@ -201,7 +290,12 @@ export class OrderRepository {
         },
       });
 
-      return updated;
+      const updated = await tx.order.findFirstOrThrow({
+        where: { id: orderId, restaurant_id: restaurantId },
+        include: orderIncludes,
+      });
+
+      return { order: updated, eventId: createdEvent.id };
     });
   }
 
@@ -210,7 +304,7 @@ export class OrderRepository {
     orderId: string,
     paymentStatus: PaymentStatus,
     eventData: { byUserId: string | null; note?: string }
-  ): Promise<OrderWithRelations> {
+  ): Promise<{ order: OrderWithRelations; eventId: string }> {
     this.assertRestaurantId(restaurantId);
 
     return prisma.$transaction(async (tx) => {
@@ -222,13 +316,12 @@ export class OrderRepository {
         throw AppError.notFound("Order not found");
       }
 
-      const updated = await tx.order.update({
+      await tx.order.update({
         where: { id: orderId, restaurant_id: restaurantId },
         data: { payment_status: paymentStatus },
-        include: orderIncludes,
       });
 
-      await tx.orderEvent.create({
+      const createdEvent = await tx.orderEvent.create({
         data: {
           restaurant_id: restaurantId,
           order_id: orderId,
@@ -238,7 +331,12 @@ export class OrderRepository {
         },
       });
 
-      return updated;
+      const updated = await tx.order.findFirstOrThrow({
+        where: { id: orderId, restaurant_id: restaurantId },
+        include: orderIncludes,
+      });
+
+      return { order: updated, eventId: createdEvent.id };
     });
   }
 

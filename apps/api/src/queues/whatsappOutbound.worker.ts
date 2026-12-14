@@ -16,6 +16,7 @@ import {
 import { metaWhatsappClient } from "../whatsapp/metaClient";
 import { decryptWhatsappToken } from "../whatsapp/tokenCrypto";
 import { getBullMqConnectionOptions } from "./connection";
+import { withConversationLock } from "./conversationLock";
 import {
   WHATSAPP_OUTBOUND_QUEUE,
   WhatsappOutboundJobData,
@@ -94,18 +95,42 @@ export interface ProcessOutboundDeps {
   repository?: WhatsappRepository;
   whatsappClient?: IWhatsappClient;
   rateLimitRedis?: Redis;
+  lockRedis?: Redis;
   rateMax?: number;
   rateDurationMs?: number;
 }
 
-export async function processWhatsappOutboundJob(
+async function executeOutboundJob(
   job: Job<WhatsappOutboundJobData>,
-  token?: string,
-  deps: ProcessOutboundDeps = {}
+  token: string | undefined,
+  deps: ProcessOutboundDeps
 ): Promise<WhatsappSendResult> {
   const repository = deps.repository ?? whatsappRepository;
   const whatsappClient = deps.whatsappClient ?? metaWhatsappClient;
   const { restaurantId, customerId } = job.data;
+  const orderId = job.data.kind === "text" ? job.data.orderId : undefined;
+  const orderEventId = job.data.kind === "text" ? job.data.orderEventId : undefined;
+
+  // Idempotency guard: never send the same order_event notification twice
+  if (orderEventId) {
+    const existingState = await repository.findOrderEventNotificationState(
+      restaurantId,
+      orderEventId
+    );
+    if (
+      existingState &&
+      existingState.customer_notified !== null &&
+      existingState.customer_notified !== undefined
+    ) {
+      logger.debug(
+        { restaurantId, customerId, orderId, orderEventId },
+        "Skipping duplicate outbound notification for already-processed order_events row"
+      );
+      return existingState.customer_notified
+        ? { status: "sent", waMessageId: "idempotent-skip" }
+        : { status: "window_closed" };
+    }
+  }
 
   const credentials = await repository.findWhatsappCredentialsByRestaurantId(restaurantId);
   if (!credentials) {
@@ -194,6 +219,19 @@ export async function processWhatsappOutboundJob(
     }
 
     if (result.status === "window_closed") {
+      logger.info(
+        {
+          restaurantId,
+          customerId,
+          orderId,
+          orderEventId,
+          reason: "window_closed",
+        },
+        "Skipped WhatsApp customer notification: 24-hour window closed"
+      );
+      if (orderEventId) {
+        await repository.markOrderEventCustomerNotified(restaurantId, orderEventId, false);
+      }
       return result;
     }
 
@@ -205,6 +243,10 @@ export async function processWhatsappOutboundJob(
       type: serialized.type,
       body: serialized.body,
     });
+
+    if (orderEventId) {
+      await repository.markOrderEventCustomerNotified(restaurantId, orderEventId, true);
+    }
 
     return result;
   } catch (err) {
@@ -248,6 +290,24 @@ export async function processWhatsappOutboundJob(
     );
     throw err;
   }
+}
+
+export async function processWhatsappOutboundJob(
+  job: Job<WhatsappOutboundJobData>,
+  token?: string,
+  deps: ProcessOutboundDeps = {}
+): Promise<WhatsappSendResult> {
+  const lockClient = deps.lockRedis ?? deps.rateLimitRedis;
+  if (lockClient) {
+    return withConversationLock(
+      lockClient,
+      job.data.restaurantId,
+      job.data.customerId,
+      () => executeOutboundJob(job, token, deps),
+      { keyPrefix: "wa:out:lock" }
+    );
+  }
+  return executeOutboundJob(job, token, deps);
 }
 
 export interface WhatsappOutboundWorkerHandle {

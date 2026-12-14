@@ -335,6 +335,11 @@ export async function handleInboundMessage(
     }
   }
 
+  const latestNotReceivedOnlineOrder =
+    jobData.messageType === "image" || jobData.messageType === "document"
+      ? await orderRepo.findLatestNotReceivedOnlineOrder(restaurantId, customerId)
+      : null;
+
   const inbound = parseInboundJobToBotInput(jobData);
   const stepResult = processBotTurn({
     customer: {
@@ -344,6 +349,9 @@ export async function handleInboundMessage(
     },
     conversation,
     lastOrder,
+    latestNotReceivedOnlineOrder: latestNotReceivedOnlineOrder
+      ? { id: latestNotReceivedOnlineOrder.id, number: latestNotReceivedOnlineOrder.number }
+      : null,
     hotel,
     menu,
     inbound,
@@ -410,6 +418,57 @@ export async function handleInboundMessage(
 
     if (effect.type === "cancel_last_order") {
       await orderSvc.cancelOrderByCustomer(restaurantId, effect.orderId);
+      continue;
+    }
+
+    if (effect.type === "reupload_payment_proof") {
+      const creds = await loadWaCredentials();
+      if (!creds) {
+        throw new Error(`Missing WhatsApp credentials for hotel ${restaurantId}`);
+      }
+
+      const downloaded = await whatsappClient.downloadMedia({
+        accessToken: creds.accessToken,
+        mediaId: effect.mediaId,
+      });
+
+      const resolvedMime = normalizeProofMimeType(downloaded.mimeType || effect.mimeTypeHint);
+      if (!ALLOWED_PROOF_MIME_TYPES.has(resolvedMime)) {
+        actionsToSend.push({
+          type: "send_text",
+          body: t(activeLanguage, "payment.invalidProofType"),
+        });
+        continue;
+      }
+
+      if (downloaded.buffer.byteLength > BOT_LIMITS.MAX_PROOF_FILE_BYTES) {
+        const maxMb = Math.round(BOT_LIMITS.MAX_PROOF_FILE_BYTES / (1024 * 1024));
+        actionsToSend.push({
+          type: "send_text",
+          body: t(activeLanguage, "payment.proofTooLarge", { maxMb }),
+        });
+        continue;
+      }
+
+      const stored = await storage.savePaymentProof({
+        restaurantId,
+        buffer: downloaded.buffer,
+        mimeType: resolvedMime,
+      });
+
+      const updatedOrder = await orderSvc.attachReuploadedPaymentProof(
+        restaurantId,
+        effect.orderId,
+        stored.storageKey
+      );
+
+      actionsToSend.push({
+        type: "send_text",
+        body: t(activeLanguage, "payment.proofReuploaded", {
+          orderNumber: updatedOrder.number,
+          hotelName: hotel.name || "Restaurant",
+        }),
+      });
       continue;
     }
 

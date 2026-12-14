@@ -1,5 +1,6 @@
 import { Queue } from "bullmq";
-import { maskSensitiveText } from "../utils/mask";
+import { logger } from "../utils/logger";
+import { maskSensitiveText, sanitizeErrorForLog } from "../utils/mask";
 import { getBullMqConnectionOptions } from "./connection";
 import type { ListSectionOption, ReplyButtonOption } from "../whatsapp/client.interface";
 
@@ -23,6 +24,8 @@ export type WhatsappOutboundJobData =
       customerId: string;
       body: string;
       previewUrl?: boolean;
+      orderId?: string;
+      orderEventId?: string;
     }
   | {
       kind: "buttons";
@@ -64,10 +67,69 @@ export function getWhatsappOutboundQueue(): Queue<WhatsappOutboundJobData> {
   return outboundQueueInstance;
 }
 
-export async function enqueueOutboundMessage(data: WhatsappOutboundJobData): Promise<string> {
+export interface EnqueueOutboundOptions {
+  jobId?: string;
+}
+
+export type OutboundTextEnqueuer = (input: {
+  restaurantId: string;
+  customerId: string;
+  body: string;
+  orderId: string;
+  orderEventId: string;
+}) => Promise<void>;
+
+export function getOrderEventOutboundJobId(orderEventId: string): string {
+  return `wa-order-event-${orderEventId}`;
+}
+
+export async function enqueueOutboundMessage(
+  data: WhatsappOutboundJobData,
+  options: EnqueueOutboundOptions = {}
+): Promise<string> {
   const queue = getWhatsappOutboundQueue();
-  const job = await queue.add(WHATSAPP_OUTBOUND_JOB, data);
+  const job = await queue.add(WHATSAPP_OUTBOUND_JOB, data, {
+    ...(options.jobId ? { jobId: options.jobId } : {}),
+  });
   return job.id ?? "";
+}
+
+/**
+ * Enqueues an idempotent customer status/payment message without slowing down or breaking the API endpoint.
+ */
+export async function safeEnqueueCustomerStatusMessage(input: {
+  restaurantId: string;
+  customerId: string;
+  body: string;
+  orderId: string;
+  orderEventId: string;
+}): Promise<void> {
+  try {
+    await enqueueOutboundMessage(
+      {
+        kind: "text",
+        restaurantId: input.restaurantId,
+        customerId: input.customerId,
+        body: input.body,
+        orderId: input.orderId,
+        orderEventId: input.orderEventId,
+      },
+      {
+        jobId: getOrderEventOutboundJobId(input.orderEventId),
+      }
+    );
+  } catch (err) {
+    logger.error(
+      {
+        error: sanitizeErrorForLog(err),
+        restaurantId: input.restaurantId,
+        customerId: input.customerId,
+        orderId: input.orderId,
+        orderEventId: input.orderEventId,
+      },
+      "Failed to enqueue customer WhatsApp status notification"
+    );
+  }
 }
 
 /**

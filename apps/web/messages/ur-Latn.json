@@ -197,6 +197,8 @@
       "notReceived": "Not received",
       "screenshotDisclaimer": "Yeh screenshot sirf aik ishara hai, bank app mein raqam zaroor confirm karein.",
       "timeline": "Order Ka Safar",
+      "customerNotified": "Gahak ko WhatsApp par ittila de di gayi",
+      "customerNotNotifiedWindowClosed": "Gahak ko ittila nahi di gayi (24 ghante ki muddat khatam)",
       "close": "Band karein"
     },
     "live": {

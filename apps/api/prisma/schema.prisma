@@ -308,13 +308,14 @@ model OrderItem {
 }
 
 model OrderEvent {
-  id            String      @id @default(uuid())
-  restaurant_id String
-  order_id      String
-  status        OrderStatus
-  by_user_id    String?
-  note          String?
-  created_at    DateTime    @default(now())
+  id                String      @id @default(uuid())
+  restaurant_id     String
+  order_id          String
+  status            OrderStatus
+  by_user_id        String?
+  note              String?
+  customer_notified Boolean?
+  created_at        DateTime    @default(now())
 
   restaurant Restaurant @relation(fields: [restaurant_id], references: [id], onDelete: Cascade)
   order      Order      @relation(fields: [order_id], references: [id], onDelete: Cascade)

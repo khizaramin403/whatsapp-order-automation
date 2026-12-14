@@ -567,6 +567,18 @@ export function OrderDetailSheet({ onClose }: OrderDetailSheetProps = {}) {
                           <p className="text-xs text-[#4A5865]">
                             {evt.note || evt.status}
                           </p>
+                          {evt.customer_notified === true && (
+                            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1F5C42]">
+                              <CheckCircle2 className="h-3 w-3 shrink-0" />
+                              {tDetail("customerNotified")}
+                            </p>
+                          )}
+                          {evt.customer_notified === false && (
+                            <p className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7A4E0B]">
+                              <AlertCircle className="h-3 w-3 shrink-0" />
+                              {tDetail("customerNotNotifiedWindowClosed")}
+                            </p>
+                          )}
                         </div>
                       </div>
                     ))}

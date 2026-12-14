@@ -28,7 +28,11 @@ export type EmailJobData =
       dateKey: string;
     };
 
-export type NewOrderEmailEnqueuer = (restaurantId: string, orderId: string) => Promise<boolean>;
+export type NewOrderEmailEnqueuer = (
+  restaurantId: string,
+  orderId: string,
+  proofId?: string
+) => Promise<boolean>;
 
 let emailQueueInstance: Queue<EmailJobData> | null = null;
 
@@ -59,14 +63,19 @@ export function getEmailQueue(): Queue<EmailJobData> {
 }
 
 /**
- * Enqueues a new-order owner email ONLY if email_on_new_order is enabled for the hotel.
+ * Enqueues a new-order or re-uploaded payment proof owner email ONLY if email_on_new_order is enabled.
  * Returns true if queued, false if skipped or if an error was logged safely.
  */
 export async function enqueueNewOrderEmailIfEnabled(
   restaurantId: string,
   orderId: string,
-  deps: { emailRepo?: EmailRepository; queue?: Queue<EmailJobData> } = {}
+  proofIdOrDeps?:
+    | string
+    | { emailRepo?: EmailRepository; queue?: Queue<EmailJobData> },
+  maybeDeps: { emailRepo?: EmailRepository; queue?: Queue<EmailJobData> } = {}
 ): Promise<boolean> {
+  const proofId = typeof proofIdOrDeps === "string" ? proofIdOrDeps : undefined;
+  const deps = typeof proofIdOrDeps === "object" && proofIdOrDeps !== null ? proofIdOrDeps : maybeDeps;
   const repo = deps.emailRepo ?? emailRepository;
   try {
     const enabled = await repo.isNewOrderEmailEnabled(restaurantId);
@@ -75,6 +84,10 @@ export async function enqueueNewOrderEmailIfEnabled(
     }
 
     const queue = deps.queue ?? getEmailQueue();
+    const jobId = proofId
+      ? `payment-proof-email-${restaurantId}-${orderId}-${proofId}`
+      : `new-order-email-${restaurantId}-${orderId}`;
+
     await queue.add(
       EMAIL_NEW_ORDER_JOB,
       {
@@ -83,7 +96,7 @@ export async function enqueueNewOrderEmailIfEnabled(
         orderId,
       },
       {
-        jobId: `new-order-email-${restaurantId}-${orderId}`,
+        jobId,
       }
     );
     return true;

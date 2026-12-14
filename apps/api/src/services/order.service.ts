@@ -27,6 +27,14 @@ import {
   enqueueNewOrderEmailIfEnabled,
   type NewOrderEmailEnqueuer,
 } from "../queues/email.queue";
+import {
+  safeEnqueueCustomerStatusMessage,
+  type OutboundTextEnqueuer,
+} from "../queues/whatsappOutbound.queue";
+import {
+  buildCustomerOrderStatusMessage,
+  buildCustomerPaymentStatusMessage,
+} from "../whatsapp/statusMessages";
 
 export interface CreateOrderItemInput {
   menu_item_id: string;
@@ -50,7 +58,8 @@ export class OrderService {
     private readonly storage: IStorageProvider = storageProvider,
     private readonly publisher: IEventPublisher = eventPublisher,
     private readonly pushEnqueuer: PushEnqueuer = safeEnqueuePushNotification,
-    private readonly emailEnqueuer: NewOrderEmailEnqueuer = enqueueNewOrderEmailIfEnabled
+    private readonly emailEnqueuer: NewOrderEmailEnqueuer = enqueueNewOrderEmailIfEnabled,
+    private readonly statusMessageEnqueuer: OutboundTextEnqueuer = safeEnqueueCustomerStatusMessage
   ) {}
 
   private getEffectiveRestaurantId(user: AccessTokenPayload): string {
@@ -214,10 +223,15 @@ export class OrderService {
       throw AppError.forbidden("Insufficient permissions to transition order status");
     }
 
-    const updated = await this.orderRepo.updateStatus(restaurantId, orderId, newStatus, {
-      byUserId: user.userId,
-      note,
-    });
+    const { order: updated, eventId } = await this.orderRepo.updateStatus(
+      restaurantId,
+      orderId,
+      newStatus,
+      {
+        byUserId: user.userId,
+        note,
+      }
+    );
 
     await this.publisher.publishOrderEvent({
       type: "order.updated",
@@ -225,6 +239,27 @@ export class OrderService {
       previousStatus: order.status,
       statusChanged: true,
     });
+
+    if (order.status !== newStatus) {
+      const hotelName = (await this.orderRepo.findRestaurantName(restaurantId)) || "Restaurant";
+      const messageBody = buildCustomerOrderStatusMessage({
+        language: updated.customer.language,
+        status: newStatus,
+        orderType: updated.type,
+        orderNumber: updated.number,
+        hotelName,
+      });
+
+      if (messageBody) {
+        await this.statusMessageEnqueuer({
+          restaurantId,
+          customerId: updated.customer_id,
+          body: messageBody,
+          orderId: updated.id,
+          orderEventId: eventId,
+        });
+      }
+    }
 
     return this.shapeOrderForRole(updated, user.role);
   }
@@ -253,10 +288,15 @@ export class OrderService {
       throw AppError.notFound("Order not found");
     }
 
-    const updated = await this.orderRepo.updatePaymentStatus(restaurantId, orderId, paymentStatus, {
-      byUserId: user.userId,
-      note: `Payment marked as ${paymentStatus}`,
-    });
+    const { order: updated, eventId } = await this.orderRepo.updatePaymentStatus(
+      restaurantId,
+      orderId,
+      paymentStatus,
+      {
+        byUserId: user.userId,
+        note: `Payment marked as ${paymentStatus}`,
+      }
+    );
 
     await this.publisher.publishOrderEvent({
       type: "order.updated",
@@ -264,6 +304,26 @@ export class OrderService {
       previousStatus: order.status,
       statusChanged: false,
     });
+
+    if (order.payment_status !== paymentStatus) {
+      const hotelName = (await this.orderRepo.findRestaurantName(restaurantId)) || "Restaurant";
+      const messageBody = buildCustomerPaymentStatusMessage({
+        language: updated.customer.language,
+        paymentStatus,
+        orderNumber: updated.number,
+        hotelName,
+      });
+
+      if (messageBody) {
+        await this.statusMessageEnqueuer({
+          restaurantId,
+          customerId: updated.customer_id,
+          body: messageBody,
+          orderId: updated.id,
+          orderEventId: eventId,
+        });
+      }
+    }
 
     return this.shapeOrderForRole(updated, user.role);
   }
@@ -338,6 +398,40 @@ export class OrderService {
   }
 
   /**
+   * Attaches a re-uploaded payment proof from WhatsApp when an online order's payment
+   * was marked as not_received, resets payment_status to pending_check, and notifies dashboard/push/email.
+   */
+  async attachReuploadedPaymentProof(
+    restaurantId: string,
+    orderId: string,
+    storageKey: string
+  ): Promise<OrderWithRelations> {
+    const { order: updated, proofId } = await this.orderRepo.attachReuploadedPaymentProof(
+      restaurantId,
+      orderId,
+      storageKey
+    );
+
+    await this.publisher.publishOrderEvent({
+      type: "payment_proof.received",
+      order: updated,
+      statusChanged: false,
+    });
+
+    await this.pushEnqueuer({
+      type: "payment_proof.received",
+      restaurantId: updated.restaurant_id,
+      orderId: updated.id,
+      orderNumber: updated.number,
+      totalMinor: updated.total,
+    });
+
+    await this.emailEnqueuer(updated.restaurant_id, updated.id, proofId);
+
+    return updated;
+  }
+
+  /**
    * Cancel customer's order via WhatsApp only if it is still PENDING.
    */
   async cancelOrderByCustomer(
@@ -353,7 +447,7 @@ export class OrderService {
       return { cancelled: false, order };
     }
 
-    const updated = await this.orderRepo.updateStatus(
+    const { order: updated } = await this.orderRepo.updateStatus(
       restaurantId,
       orderId,
       OrderStatus.CANCELLED,

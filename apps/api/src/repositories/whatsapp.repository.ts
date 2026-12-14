@@ -278,6 +278,42 @@ export class WhatsappRepository {
       },
     });
   }
+
+  async findOrderEventNotificationState(
+    restaurantId: string,
+    orderEventId: string
+  ): Promise<{ id: string; customer_notified: boolean | null } | null> {
+    this.assertRestaurantId(restaurantId);
+
+    return prisma.orderEvent.findFirst({
+      where: {
+        id: orderEventId,
+        restaurant_id: restaurantId,
+      },
+      select: {
+        id: true,
+        customer_notified: true,
+      },
+    });
+  }
+
+  async markOrderEventCustomerNotified(
+    restaurantId: string,
+    orderEventId: string,
+    notified: boolean
+  ): Promise<void> {
+    this.assertRestaurantId(restaurantId);
+
+    await prisma.orderEvent.updateMany({
+      where: {
+        id: orderEventId,
+        restaurant_id: restaurantId,
+      },
+      data: {
+        customer_notified: notified,
+      },
+    });
+  }
 }
 
 export const whatsappRepository = new WhatsappRepository();

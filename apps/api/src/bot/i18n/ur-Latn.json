@@ -97,5 +97,15 @@
   "hours.days.thursday": "Jumerat (Thursday)",
   "hours.days.friday": "Jummah (Friday)",
   "hours.days.saturday": "Hafta (Saturday)",
-  "hours.days.sunday": "Itwar (Sunday)"
+  "hours.days.sunday": "Itwar (Sunday)",
+  "order.statusAccepted": "✅ Khushkhabri! *{{hotelName}}* ne aap ka order *#{{orderNumber}}* qabool kar liya hai.",
+  "order.statusPreparing": "👨‍🍳 *{{hotelName}}* mein aap ka order *#{{orderNumber}}* tayyar ho raha hai.",
+  "order.statusReadyDineIn": "🍽️ *{{hotelName}}* par aap ka dine-in order *#{{orderNumber}}* tayyar hai!",
+  "order.statusOutForDelivery": "🛵 *{{hotelName}}* se aap ka order *#{{orderNumber}}* delivery ke liye nikal chuka hai!",
+  "order.statusDelivered": "📦 *{{hotelName}}* se aap ka order *#{{orderNumber}}* deliver ho gaya hai. Shukriya!",
+  "order.statusRejected": "❌ Maazrat, *{{hotelName}}* par aap ka order *#{{orderNumber}}* qabool nahi ho saka. Madad ke liye hotel se rabta karen ya 'agent' likhen.",
+  "order.statusCancelled": "🚫 *{{hotelName}}* par aap ka order *#{{orderNumber}}* cancel kar diya gaya hai.",
+  "payment.statusVerified": "✅ *{{hotelName}}* par order *#{{orderNumber}}* ki payment verify ho gayi hai. Shukriya!",
+  "payment.statusNotReceived": "⚠️ *{{hotelName}}* ko order *#{{orderNumber}}* ki payment confirm nahi hui. Barah-e-karam zyada saaf screenshot yahan bhejen ya hotel se rabta karen (ya 'agent' likhen).",
+  "payment.proofReuploaded": "✅ Shukriya! Order *#{{orderNumber}}* ke liye aap ka naya payment screenshot mil gaya hai. *{{hotelName}}* ke owner jald isay dobara check karenge."
 }

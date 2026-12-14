@@ -97,5 +97,15 @@
   "hours.days.thursday": "Thursday",
   "hours.days.friday": "Friday",
   "hours.days.saturday": "Saturday",
-  "hours.days.sunday": "Sunday"
+  "hours.days.sunday": "Sunday",
+  "order.statusAccepted": "✅ Good news! *{{hotelName}}* has accepted your order *#{{orderNumber}}*.",
+  "order.statusPreparing": "👨‍🍳 *{{hotelName}}* is now preparing your order *#{{orderNumber}}*.",
+  "order.statusReadyDineIn": "🍽️ Your dine-in order *#{{orderNumber}}* at *{{hotelName}}* is ready!",
+  "order.statusOutForDelivery": "🛵 Your order *#{{orderNumber}}* from *{{hotelName}}* is out for delivery!",
+  "order.statusDelivered": "📦 Your order *#{{orderNumber}}* from *{{hotelName}}* has been delivered. Enjoy your meal!",
+  "order.statusRejected": "❌ Sorry, your order *#{{orderNumber}}* at *{{hotelName}}* could not be accepted. Please contact us or type 'agent' if you need help.",
+  "order.statusCancelled": "🚫 Your order *#{{orderNumber}}* at *{{hotelName}}* has been cancelled.",
+  "payment.statusVerified": "✅ Payment for order *#{{orderNumber}}* at *{{hotelName}}* has been verified. Thank you!",
+  "payment.statusNotReceived": "⚠️ *{{hotelName}}* could not verify payment for order *#{{orderNumber}}*. Please send a clearer payment screenshot here or contact the hotel (or type 'agent').",
+  "payment.proofReuploaded": "✅ Thank you! We received your new payment screenshot for order *#{{orderNumber}}*. The owner at *{{hotelName}}* will check it again shortly."
 }

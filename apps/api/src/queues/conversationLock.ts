@@ -5,6 +5,7 @@ export interface ConversationLockOptions {
   ttlMs?: number;
   waitTimeoutMs?: number;
   pollIntervalMs?: number;
+  keyPrefix?: string;
 }
 
 const RELEASE_LOCK_LUA = `
@@ -19,8 +20,12 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function buildConversationLockKey(restaurantId: string, customerId: string): string {
-  return `wa:conv:lock:${restaurantId}:${customerId}`;
+export function buildConversationLockKey(
+  restaurantId: string,
+  customerId: string,
+  keyPrefix = "wa:conv:lock"
+): string {
+  return `${keyPrefix}:${restaurantId}:${customerId}`;
 }
 
 /**
@@ -39,7 +44,7 @@ export async function withConversationLock<T>(
   const waitTimeoutMs = options.waitTimeoutMs ?? 15_000;
   const pollIntervalMs = options.pollIntervalMs ?? 50;
 
-  const lockKey = buildConversationLockKey(restaurantId, customerId);
+  const lockKey = buildConversationLockKey(restaurantId, customerId, options.keyPrefix);
   const lockToken = crypto.randomUUID();
   const deadline = Date.now() + waitTimeoutMs;
 
