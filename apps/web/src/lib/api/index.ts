@@ -778,3 +778,26 @@ export async function updateSettings(
   });
   return res.data;
 }
+
+// ==========================================
+// Web Push API
+// ==========================================
+
+export interface SubscribePushPayload {
+  endpoint: string;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  push_enabled?: boolean;
+}
+
+export async function subscribePush(
+  payload: SubscribePushPayload
+): Promise<{ id: string; subscribed: boolean }> {
+  const res = await apiFetch<{ id: string; subscribed: boolean }>("/push/subscribe", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return res.data;
+}

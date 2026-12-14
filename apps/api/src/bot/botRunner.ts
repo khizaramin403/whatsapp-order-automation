@@ -12,6 +12,7 @@ import type { WhatsappInboundJobData } from "../queues/whatsapp.queue";
 import { enqueueOutboundMessage } from "../queues/whatsappOutbound.queue";
 import { OrderService, orderService } from "../services/order.service";
 import { eventPublisher, type IEventPublisher } from "../events/eventPublisher";
+import { safeEnqueuePushNotification, type PushEnqueuer } from "../queues/push.queue";
 import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider } from "../storage/storageProvider";
 import { logger } from "../utils/logger";
@@ -228,6 +229,7 @@ export interface BotRunnerDeps {
   orderRepo?: OrderRepository;
   orderSvc?: OrderService;
   publisher?: IEventPublisher;
+  pushEnqueuer?: PushEnqueuer;
   storage?: IStorageProvider;
   whatsappClient?: IWhatsappClient;
   dispatchAction?: BotActionDispatcher;
@@ -245,6 +247,7 @@ export async function handleInboundMessage(
   const orderRepo = deps.orderRepo ?? orderRepository;
   const orderSvc = deps.orderSvc ?? orderService;
   const publisher = deps.publisher ?? eventPublisher;
+  const pushEnqueuer = deps.pushEnqueuer ?? safeEnqueuePushNotification;
   const storage = deps.storage ?? storageProvider;
   const whatsappClient = deps.whatsappClient ?? metaWhatsappClient;
   const dispatchAction = deps.dispatchAction ?? defaultQueueDispatcher;
@@ -501,6 +504,14 @@ export async function handleInboundMessage(
         type: "payment_proof.received",
         order: createdOrder,
         statusChanged: false,
+      });
+
+      await pushEnqueuer({
+        type: "payment_proof.received",
+        restaurantId: createdOrder.restaurant_id,
+        orderId: createdOrder.id,
+        orderNumber: createdOrder.number,
+        totalMinor: createdOrder.total,
       });
 
       const confirmedContext: ConversationContext = {

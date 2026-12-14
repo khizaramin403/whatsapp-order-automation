@@ -7,6 +7,7 @@ import { settingsRouter } from "./settings.routes";
 import { analyticsRouter } from "./analytics.routes";
 import { webhookRouter } from "./webhook.routes";
 import { eventsRouter } from "./events.routes";
+import { pushRouter } from "./push.routes";
 
 export const apiV1Router = Router();
 
@@ -44,5 +45,8 @@ apiV1Router.use("/webhooks", webhookRouter);
 
 // Live SSE event stream (/api/v1/events)
 apiV1Router.use("/events", eventsRouter);
+
+// Web Push subscription (/api/v1/push)
+apiV1Router.use("/push", pushRouter);
 
 export default apiV1Router;

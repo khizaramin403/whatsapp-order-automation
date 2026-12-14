@@ -74,7 +74,7 @@ export class SettingsRepository {
     return restaurant;
   }
 
-  async updateSettings(restaurantId: string, input: UpdateSettingsInput) {
+  async updateSettings(restaurantId: string, input: UpdateSettingsInput, userId?: string) {
     this.assertRestaurantId(restaurantId);
 
     const existing = await prisma.restaurant.findUnique({
@@ -84,45 +84,64 @@ export class SettingsRepository {
       throw AppError.notFound("Restaurant not found");
     }
 
-    return prisma.restaurant.update({
-      where: { id: restaurantId },
-      data: {
-        ...(input.name !== undefined ? { name: input.name } : {}),
-        ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
-        ...(input.currency !== undefined ? { currency: input.currency } : {}),
-        ...(input.default_language !== undefined ? { default_language: input.default_language } : {}),
-        ...(input.open_hours !== undefined
-          ? { open_hours: input.open_hours as Prisma.InputJsonValue }
-          : {}),
-        ...(input.delivery_fee !== undefined ? { delivery_fee: input.delivery_fee } : {}),
-        ...(input.minimum_order !== undefined ? { minimum_order: input.minimum_order } : {}),
-        ...(input.delivery_area !== undefined ? { delivery_area: input.delivery_area } : {}),
-        ...(input.payment_account !== undefined ? { payment_account: input.payment_account } : {}),
-        ...(input.payment_instructions !== undefined
-          ? { payment_instructions: input.payment_instructions }
-          : {}),
-        ...(input.bot_welcome_en !== undefined ? { bot_welcome_en: input.bot_welcome_en } : {}),
-        ...(input.bot_welcome_ar !== undefined ? { bot_welcome_ar: input.bot_welcome_ar } : {}),
-        ...(input.bot_welcome_ur !== undefined ? { bot_welcome_ur: input.bot_welcome_ur } : {}),
-        ...(input.bot_payment_en !== undefined ? { bot_payment_en: input.bot_payment_en } : {}),
-        ...(input.bot_payment_ar !== undefined ? { bot_payment_ar: input.bot_payment_ar } : {}),
-        ...(input.bot_payment_ur !== undefined ? { bot_payment_ur: input.bot_payment_ur } : {}),
-        ...(input.email_notifications !== undefined
-          ? { email_notifications: input.email_notifications }
-          : {}),
-        ...(input.daily_summary_email !== undefined
-          ? { daily_summary_email: input.daily_summary_email }
-          : {}),
-        ...(input.push_notifications !== undefined
-          ? { push_notifications: input.push_notifications }
-          : {}),
-        ...(input.sound_notifications !== undefined
-          ? { sound_notifications: input.sound_notifications }
-          : {}),
-        ...(input.notification_email !== undefined
-          ? { notification_email: input.notification_email }
-          : {}),
-      },
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.restaurant.update({
+        where: { id: restaurantId },
+        data: {
+          ...(input.name !== undefined ? { name: input.name } : {}),
+          ...(input.timezone !== undefined ? { timezone: input.timezone } : {}),
+          ...(input.currency !== undefined ? { currency: input.currency } : {}),
+          ...(input.default_language !== undefined ? { default_language: input.default_language } : {}),
+          ...(input.open_hours !== undefined
+            ? { open_hours: input.open_hours as Prisma.InputJsonValue }
+            : {}),
+          ...(input.delivery_fee !== undefined ? { delivery_fee: input.delivery_fee } : {}),
+          ...(input.minimum_order !== undefined ? { minimum_order: input.minimum_order } : {}),
+          ...(input.delivery_area !== undefined ? { delivery_area: input.delivery_area } : {}),
+          ...(input.payment_account !== undefined ? { payment_account: input.payment_account } : {}),
+          ...(input.payment_instructions !== undefined
+            ? { payment_instructions: input.payment_instructions }
+            : {}),
+          ...(input.bot_welcome_en !== undefined ? { bot_welcome_en: input.bot_welcome_en } : {}),
+          ...(input.bot_welcome_ar !== undefined ? { bot_welcome_ar: input.bot_welcome_ar } : {}),
+          ...(input.bot_welcome_ur !== undefined ? { bot_welcome_ur: input.bot_welcome_ur } : {}),
+          ...(input.bot_payment_en !== undefined ? { bot_payment_en: input.bot_payment_en } : {}),
+          ...(input.bot_payment_ar !== undefined ? { bot_payment_ar: input.bot_payment_ar } : {}),
+          ...(input.bot_payment_ur !== undefined ? { bot_payment_ur: input.bot_payment_ur } : {}),
+          ...(input.email_notifications !== undefined
+            ? { email_notifications: input.email_notifications }
+            : {}),
+          ...(input.daily_summary_email !== undefined
+            ? { daily_summary_email: input.daily_summary_email }
+            : {}),
+          ...(input.push_notifications !== undefined
+            ? { push_notifications: input.push_notifications }
+            : {}),
+          ...(input.sound_notifications !== undefined
+            ? { sound_notifications: input.sound_notifications }
+            : {}),
+          ...(input.notification_email !== undefined
+            ? { notification_email: input.notification_email }
+            : {}),
+        },
+      });
+
+      if (userId && input.push_notifications !== undefined) {
+        await tx.notificationSetting.upsert({
+          where: { user_id: userId },
+          create: {
+            restaurant_id: restaurantId,
+            user_id: userId,
+            push_enabled: input.push_notifications,
+          },
+          update: {
+            restaurant_id: restaurantId,
+            push_enabled: input.push_notifications,
+          },
+        });
+      }
+
+      return updated;
     });
   }
 }

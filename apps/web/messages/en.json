@@ -613,5 +613,23 @@
       "paymentProofReceived": "Payment screenshot received for #{number}",
       "statusChanged": "Order #{number} moved to {status}"
     }
+  },
+  "push": {
+    "statusLabel": "Browser push",
+    "states": {
+      "default": "Not asked",
+      "granted": "Allowed",
+      "denied": "Blocked",
+      "unsupported": "Not supported"
+    },
+    "enableButton": "Enable notifications",
+    "enabling": "Enabling...",
+    "syncButton": "Sync device",
+    "blockedHelp": "Notifications are blocked in your browser. Allow them in site settings to receive alerts.",
+    "iphoneNote": "On iPhone, push works only after \"Add to Home Screen\".",
+    "enabledToast": "Browser push notifications enabled",
+    "deniedToast": "Notification permission was not granted",
+    "missingKeyToast": "Web Push is not configured on the server yet",
+    "errorToast": "Could not enable push notifications"
   }
 }

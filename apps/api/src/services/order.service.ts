@@ -22,6 +22,7 @@ import { parsePagination, buildPaginationMeta, PaginationMeta } from "../utils/p
 import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider, ReadPaymentProofResult } from "../storage/storageProvider";
 import { eventPublisher, type IEventPublisher } from "../events/eventPublisher";
+import { safeEnqueuePushNotification, type PushEnqueuer } from "../queues/push.queue";
 
 export interface CreateOrderItemInput {
   menu_item_id: string;
@@ -43,7 +44,8 @@ export class OrderService {
   constructor(
     private readonly orderRepo: OrderRepository = orderRepository,
     private readonly storage: IStorageProvider = storageProvider,
-    private readonly publisher: IEventPublisher = eventPublisher
+    private readonly publisher: IEventPublisher = eventPublisher,
+    private readonly pushEnqueuer: PushEnqueuer = safeEnqueuePushNotification
   ) {}
 
   private getEffectiveRestaurantId(user: AccessTokenPayload): string {
@@ -281,6 +283,14 @@ export class OrderService {
       type: "order.created",
       order: created,
       statusChanged: true,
+    });
+
+    await this.pushEnqueuer({
+      type: "order.created",
+      restaurantId: created.restaurant_id,
+      orderId: created.id,
+      orderNumber: created.number,
+      totalMinor: created.total,
     });
 
     return created;

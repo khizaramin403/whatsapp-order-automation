@@ -20,6 +20,7 @@ import {
   updateTeamMemberSchema,
 } from "../routes/team.routes";
 import { updateSettingsSchema } from "../routes/settings.routes";
+import { subscribePushSchema } from "../routes/push.routes";
 
 // Cast through generic caller: zod-to-json-schema recursive generic inference can trigger TS2589 on large schemas
 const generateOpenApiSchema = zodToJsonSchema as (
@@ -56,6 +57,30 @@ const standardErrorSchema = {
         },
       },
     },
+    // ==========================================
+    // Web Push
+    // ==========================================
+    "/api/v1/push/subscribe": {
+      post: {
+        tags: ["Push"],
+        summary: "Subscribe to Web Push Notifications",
+        description:
+          "Any logged-in tenant user. Saves or updates the browser PushSubscription endpoint and keys in push_subscriptions and enables push in notification_settings.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/SubscribePushRequest" } },
+          },
+        },
+        responses: {
+          200: { description: "Push subscription saved" },
+          400: { $ref: "#/components/responses/ValidationError" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+        },
+      },
+    },
   },
 };
 
@@ -67,6 +92,30 @@ const paginationMetaSchema = {
     pageSize: { type: "integer", example: 20 },
     total: { type: "integer", example: 42 },
     totalPages: { type: "integer", example: 3 },
+    // ==========================================
+    // Web Push
+    // ==========================================
+    "/api/v1/push/subscribe": {
+      post: {
+        tags: ["Push"],
+        summary: "Subscribe to Web Push Notifications",
+        description:
+          "Any logged-in tenant user. Saves or updates the browser PushSubscription endpoint and keys in push_subscriptions and enables push in notification_settings.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/SubscribePushRequest" } },
+          },
+        },
+        responses: {
+          200: { description: "Push subscription saved" },
+          400: { $ref: "#/components/responses/ValidationError" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+        },
+      },
+    },
   },
 };
 
@@ -117,6 +166,7 @@ export const openapiDocument = {
       CreateTeamMemberRequest: toSchema(createTeamMemberSchema),
       UpdateTeamMemberRequest: toSchema(updateTeamMemberSchema),
       UpdateSettingsRequest: toSchema(updateSettingsSchema),
+      SubscribePushRequest: toSchema(subscribePushSchema),
     },
     responses: {
       UnauthorizedError: {
@@ -856,6 +906,30 @@ export const openapiDocument = {
           401: { $ref: "#/components/responses/UnauthorizedError" },
           403: { $ref: "#/components/responses/ForbiddenError" },
           429: { description: "Rate limit or concurrent stream limit exceeded" },
+        },
+      },
+    },
+    // ==========================================
+    // Web Push
+    // ==========================================
+    "/api/v1/push/subscribe": {
+      post: {
+        tags: ["Push"],
+        summary: "Subscribe to Web Push Notifications",
+        description:
+          "Any logged-in tenant user. Saves or updates the browser PushSubscription endpoint and keys in push_subscriptions and enables push in notification_settings.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/SubscribePushRequest" } },
+          },
+        },
+        responses: {
+          200: { description: "Push subscription saved" },
+          400: { $ref: "#/components/responses/ValidationError" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
         },
       },
     },

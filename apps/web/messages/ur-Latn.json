@@ -613,5 +613,23 @@
       "paymentProofReceived": "Order #{number} ka payment screenshot masool hua",
       "statusChanged": "Order #{number} ki haalat {status} ho gayi"
     }
+  },
+  "push": {
+    "statusLabel": "Browser push",
+    "states": {
+      "default": "Pocha nahi gaya",
+      "granted": "Ijazat hai",
+      "denied": "Block hai",
+      "unsupported": "Support nahi"
+    },
+    "enableButton": "Notifications on karein",
+    "enabling": "On ho raha hai...",
+    "syncButton": "Device sync karein",
+    "blockedHelp": "Browser mein notifications block hain. Alerts ke liye site settings se allow karein.",
+    "iphoneNote": "iPhone par push sirf \"Add to Home Screen\" ke baad kaam karta hai.",
+    "enabledToast": "Browser push notifications on ho gaye",
+    "deniedToast": "Notification ki ijazat nahi di gayi",
+    "missingKeyToast": "Server par Web Push abhi configure nahi hai",
+    "errorToast": "Push notifications on nahi ho sake"
   }
 }

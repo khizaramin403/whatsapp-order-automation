@@ -613,5 +613,23 @@
       "paymentProofReceived": "تم استلام إيصال الدفع للطلب #{number}",
       "statusChanged": "تم نقل الطلب #{number} إلى {status}"
     }
+  },
+  "push": {
+    "statusLabel": "إشعارات المتصفح",
+    "states": {
+      "default": "لم يُطلب بعد",
+      "granted": "مسموح",
+      "denied": "محظور",
+      "unsupported": "غير مدعوم"
+    },
+    "enableButton": "تفعيل الإشعارات",
+    "enabling": "جارٍ التفعيل...",
+    "syncButton": "مزامنة الجهاز",
+    "blockedHelp": "تم حظر الإشعارات في المتصفح. اسمح بها من إعدادات الموقع لاستلام التنبيهات.",
+    "iphoneNote": "على iPhone، تعمل الإشعارات فقط بعد \"إضافة إلى الشاشة الرئيسية\".",
+    "enabledToast": "تم تفعيل إشعارات المتصفح",
+    "deniedToast": "لم يتم منح إذن الإشعارات",
+    "missingKeyToast": "إعدادات Web Push غير مكتملة على الخادم بعد",
+    "errorToast": "تعذر تفعيل إشعارات المتصفح"
   }
 }

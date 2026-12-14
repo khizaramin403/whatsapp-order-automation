@@ -151,6 +151,8 @@ describe("translation catalog parity for live and errors", () => {
 
     assert.deepEqual(collectKeys(ar.live).sort(), collectKeys(en.live).sort());
     assert.deepEqual(collectKeys(ur.live).sort(), collectKeys(en.live).sort());
+    assert.deepEqual(collectKeys(ar.push).sort(), collectKeys(en.push).sort());
+    assert.deepEqual(collectKeys(ur.push).sort(), collectKeys(en.push).sort());
     assert.deepEqual(collectKeys(ar.errors).sort(), collectKeys(en.errors).sort());
     assert.deepEqual(collectKeys(ur.errors).sort(), collectKeys(en.errors).sort());
   });

@@ -105,6 +105,9 @@ Development accounts created by the seed script (`pnpm --filter @app/api prisma:
 - `pnpm --filter @app/api worker` — Start the BullMQ inbound/outbound WhatsApp worker
 - `pnpm --filter @app/api whatsapp:connect` — Encrypt and store WhatsApp Cloud API credentials in `restaurant_whatsapp`
 - `pnpm --filter @app/api whatsapp:simulate` — Send a signed simulated webhook event to the local API
+- `pnpm --filter @app/api events:watch` — Watch live SSE order events in the terminal as a seeded user
+- `pnpm --filter @app/api push:generate-keys` — Generate a Web Push VAPID key pair
+- `pnpm --filter @app/web pwa:icons` — Regenerate PWA PNG icons from `apps/web/src/config/brand.ts`
 
 ---
 
@@ -119,3 +122,23 @@ Development accounts created by the seed script (`pnpm --filter @app/api prisma:
    pnpm --filter @app/api whatsapp:connect
    ```
    The script encrypts `WA_ACCESS_TOKEN` with AES-256-GCM and stores it in `restaurant_whatsapp.access_token_enc` for the seeded demo hotel (override target hotel with `WA_RESTAURANT_ID` if needed). Re-run the same command anytime to rotate an expired or revoked token.
+
+---
+
+## Web Push & PWA Testing (Desktop & Phone)
+
+1. Generate a VAPID key pair:
+   ```powershell
+   pnpm --filter @app/api push:generate-keys
+   ```
+2. Copy the printed values into `apps/api/.env` (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) and `apps/web/.env.local` (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`).
+3. Start Docker (`pnpm db:up`), then start the web app, API, and BullMQ worker (`pnpm dev`).
+4. **Testing on localhost (Desktop Chrome/Edge):**
+   - Open `http://localhost:3000`, sign in as `owner@demo.local` (or `manager@demo.local`), open **Settings > Notifications** (or the topbar bell menu), and click **Enable notifications**.
+   - Close the dashboard tab and place a test order via WhatsApp (`whatsapp:simulate` or your phone) — a push notification appears and clicking it opens `/orders?order=<id>`.
+5. **Testing on a phone through an HTTPS tunnel:**
+   - Web Push and Service Workers require **HTTPS** (only `localhost` is exempt).
+   - Start an HTTPS tunnel pointing to the Next.js frontend on port `3000` (e.g., `cloudflared tunnel --url http://localhost:3000` or `ngrok http 3000`).
+   - Update `CORS_ORIGIN` in `apps/api/.env` to match your HTTPS tunnel URL if using direct API requests, or access the dashboard through the tunnel URL (API requests under `/api/*` are proxied via Next.js).
+   - **Android Chrome:** Open the HTTPS tunnel URL, sign in, tap **Enable notifications**, and install the app from Chrome's **Install app** prompt.
+   - **iPhone (Safari, iOS 16.4+):** Push works only after tapping **Share → Add to Home Screen**, then opening the installed app from the Home Screen and tapping **Enable notifications**.

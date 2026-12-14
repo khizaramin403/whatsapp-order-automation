@@ -43,7 +43,7 @@ export class SettingsService {
     this.assertOwner(user);
     const restaurantId = this.getEffectiveRestaurantId(user);
 
-    const updated = await this.settingsRepo.updateSettings(restaurantId, input);
+    const updated = await this.settingsRepo.updateSettings(restaurantId, input, user.userId);
     await CacheService.del(`cache:settings:${restaurantId}`);
     return updated;
   }

@@ -3,12 +3,16 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { Bell, ClipboardList, Image as ImageIcon, RefreshCw } from "lucide-react";
+import { Bell, ClipboardList, Image as ImageIcon, RefreshCw, Smartphone } from "lucide-react";
 import type { OrderStatus } from "@app/shared";
 
 import { useAuth } from "@/stores/auth.store";
 import { useUI } from "@/stores/ui.store";
 import { useLiveStore, type LiveNotificationItem } from "@/stores/live.store";
+import { usePushNotifications } from "@/hooks/use-push-notifications";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,6 +98,8 @@ export function NotificationBell() {
   const tLive = useTranslations("live");
   const tCard = useTranslations("orders.card");
   const tCols = useTranslations("orders.columns");
+  const tPush = useTranslations("push");
+  const { permission, isSubscribing, enablePush } = usePushNotifications();
 
   // Narrow Zustand selectors (PERFORMANCE.md)
   const notifications = useLiveStore((s) => s.notifications);
@@ -222,6 +228,58 @@ export function NotificationBell() {
         )}
 
         {notifications.length > 0 && <DropdownMenuSeparator className="m-0" />}
+
+        {(userRole === "owner" || userRole === "manager") && (
+          <div className="px-3.5 py-2.5 bg-[#F7F7F7] border-t border-[#E2E5E9] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-[11px] text-[#4A5865]">
+                <span>{tPush("statusLabel")}:</span>
+                <Badge
+                  variant={
+                    permission === "granted"
+                      ? "success"
+                      : permission === "denied"
+                      ? "danger"
+                      : "neutral"
+                  }
+                >
+                  {tPush(`states.${permission}`)}
+                </Badge>
+              </div>
+
+              {permission !== "unsupported" && permission !== "denied" && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isSubscribing}
+                  onClick={() => void enablePush()}
+                  className="h-7 px-2.5 text-[11px]"
+                >
+                  {isSubscribing ? (
+                    <>
+                      <Spinner className="h-3 w-3 me-1" />
+                      <span>{tPush("enabling")}</span>
+                    </>
+                  ) : (
+                    <span>
+                      {permission === "granted" ? tPush("syncButton") : tPush("enableButton")}
+                    </span>
+                  )}
+                </Button>
+              )}
+            </div>
+
+            {permission === "denied" && (
+              <p className="text-[11px] text-[#8E2A22] leading-snug">{tPush("blockedHelp")}</p>
+            )}
+
+            <p className="text-[11px] text-[#5F6C79] flex items-start gap-1.5 leading-snug">
+              <Smartphone className="h-3 w-3 shrink-0 mt-0.5" strokeWidth={1.75} />
+              <span>{tPush("iphoneNote")}</span>
+            </p>
+          </div>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

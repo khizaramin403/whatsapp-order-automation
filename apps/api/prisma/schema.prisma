@@ -363,6 +363,7 @@ model NotificationSetting {
   user_id            String   @unique
   email_on_new_order Boolean  @default(true)
   daily_summary      Boolean  @default(false)
+  push_enabled       Boolean  @default(true)
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 

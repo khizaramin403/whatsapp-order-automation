@@ -2,6 +2,7 @@ import app from "./app";
 import { env, closePrisma, closeRedis } from "./config";
 import { closeWhatsappQueue } from "./queues/whatsapp.queue";
 import { closeWhatsappOutboundQueue } from "./queues/whatsappOutbound.queue";
+import { closePushQueue } from "./queues/push.queue";
 import { eventHub } from "./events/eventHub";
 import { logger } from "./utils/logger";
 
@@ -19,6 +20,7 @@ const shutdown = async (signal: string) => {
     await eventHub.close();
     await closeWhatsappQueue();
     await closeWhatsappOutboundQueue();
+    await closePushQueue();
     await closePrisma();
     await closeRedis();
     logger.info("All connections closed. Exiting process.");

@@ -62,6 +62,23 @@ const envSchema = z
     BOT_IDLE_RESET_HOURS: z.coerce.number().positive().default(2),
     BOT_SPAM_MAX_PER_MIN: z.coerce.number().int().positive().default(20),
     BOT_SPAM_BLOCK_MINUTES: z.coerce.number().positive().default(10),
+
+    // Web Push (Step 5.3)
+    VAPID_PUBLIC_KEY: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(20, "VAPID_PUBLIC_KEY is invalid").optional()
+    ),
+    VAPID_PRIVATE_KEY: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(20, "VAPID_PRIVATE_KEY is invalid").optional()
+    ),
+    VAPID_SUBJECT: z
+      .string()
+      .refine(
+        (val) => val.startsWith("mailto:") || val.startsWith("https://"),
+        "VAPID_SUBJECT must start with mailto: or https://"
+      )
+      .default("mailto:admin@example.com"),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {
@@ -111,6 +128,14 @@ const envSchema = z
           message:
             "In production, WA_TOKEN_ENC_KEY must be configured and cannot use the development default key",
           path: ["WA_TOKEN_ENC_KEY"],
+        });
+      }
+
+      if (!data.VAPID_PUBLIC_KEY || !data.VAPID_PRIVATE_KEY) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "In production, VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY are required",
+          path: ["VAPID_PUBLIC_KEY"],
         });
       }
     }
