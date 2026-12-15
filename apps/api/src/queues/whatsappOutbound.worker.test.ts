@@ -50,6 +50,7 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
       create: {
         id: ISOLATED_HOTEL_ID,
         name: "Outbound Worker Test Hotel",
+        slug: "outbound-worker-test-hotel",
         currency: "PKR",
         timezone: "Asia/Karachi",
         is_active: true,

@@ -51,6 +51,7 @@ export const OpenHoursSchema = z.record(z.string(), OpenHoursDaySchema);
 export const RestaurantSchema = z.object({
   id: z.string(),
   name: z.string().min(1),
+  slug: z.string().min(1).optional(),
   timezone: z.string().default("Asia/Karachi"),
   currency: z.string().default("PKR"),
   default_language: SupportedLanguageSchema.default("en"),
@@ -85,6 +86,7 @@ export const UserSchema = z.object({
   language: SupportedLanguageSchema.default("en"),
   avatar_key: z.string().nullable(),
   is_active: z.boolean().default(true),
+  must_change_password: z.boolean().optional(),
   created_at: z.union([z.date(), z.string()]).optional(),
   updated_at: z.union([z.date(), z.string()]).optional(),
 });

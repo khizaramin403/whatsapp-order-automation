@@ -277,12 +277,14 @@ describe("Step 5.6 role live streams, shaping & notification settings validation
       language: "en",
       avatar_key: null,
       is_active: true,
+      must_change_password: false,
       created_at: new Date(),
       updated_at: new Date(),
       restaurant: {
         id: "rest-1",
         name: "Grand Continental",
         sound_notifications: false,
+        is_active: true,
       },
     };
 

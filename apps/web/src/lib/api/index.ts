@@ -230,6 +230,20 @@ export async function updateMyLanguage(
   return res.data;
 }
 
+export async function changePassword(input: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ message: string; must_change_password: boolean }> {
+  const res = await apiFetch<{ message: string; must_change_password: boolean }>(
+    "/auth/change-password",
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    }
+  );
+  return res.data;
+}
+
 // Single-flight promise for session restoration across React StrictMode mounts
 let restorePromise: Promise<UserProfile | null> | null = null;
 

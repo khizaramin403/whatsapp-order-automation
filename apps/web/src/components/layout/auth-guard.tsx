@@ -76,6 +76,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const currentLocale = useLocale();
   const accessToken = useAuth((s) => s.accessToken);
+  const mustChangePassword = useAuth((s) => s.user?.must_change_password);
   const isInitialized = useAuth((s) => s.isInitialized);
 
   const isClient = React.useSyncExternalStore(
@@ -90,6 +91,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     if (isInitialized) {
       if (!accessToken) {
         router.replace("/login");
+      } else if (mustChangePassword) {
+        router.replace("/change-password");
       }
       return;
     }
@@ -110,6 +113,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         await setLocale(profile.language);
         router.refresh();
       }
+
+      if (profile.must_change_password) {
+        router.replace("/change-password");
+      }
     };
 
     void runRestore();
@@ -117,10 +124,10 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isClient, accessToken, isInitialized, currentLocale, router]);
+  }, [isClient, accessToken, mustChangePassword, isInitialized, currentLocale, router]);
 
-  // Show full-page skeleton during SSR hydration, session restoration, or redirect to /login
-  if (!isClient || !isInitialized || !accessToken) {
+  // Show full-page skeleton during SSR hydration, session restoration, or redirect to /login or /change-password
+  if (!isClient || !isInitialized || !accessToken || mustChangePassword) {
     return <FullPageSessionSkeleton />;
   }
 

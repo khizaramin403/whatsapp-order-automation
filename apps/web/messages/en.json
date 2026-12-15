@@ -637,5 +637,29 @@
     "deniedToast": "Notification permission was not granted",
     "missingKeyToast": "Web Push is not configured on the server yet",
     "errorToast": "Could not enable push notifications"
+  },
+  "changePassword": {
+    "title": "Change your password",
+    "subtitle": "Please replace your temporary password before opening your dashboard.",
+    "currentLabel": "Current temporary password",
+    "currentPlaceholder": "Enter your current password",
+    "newLabel": "New password",
+    "newPlaceholder": "At least 8 characters",
+    "confirmLabel": "Confirm new password",
+    "confirmPlaceholder": "Re-enter your new password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "submitButton": "Update password",
+    "submitting": "Updating password...",
+    "signOutButton": "Sign out",
+    "successToast": "Password updated successfully.",
+    "sessionNotice": "All other active sessions on your account will be signed out.",
+    "errors": {
+      "currentRequired": "Current password is required.",
+      "newMinLength": "New password must be at least 8 characters.",
+      "mismatch": "Passwords do not match.",
+      "sameAsCurrent": "New password must be different from your current password.",
+      "incorrectCurrent": "Current password is incorrect."
+    }
   }
 }

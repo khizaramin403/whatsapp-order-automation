@@ -4,22 +4,47 @@ import { whatsappRepository } from "../repositories/whatsapp.repository";
 import { maskToken } from "../utils/mask";
 import { encryptWhatsappToken } from "../whatsapp/tokenCrypto";
 
-const DEMO_RESTAURANT_ID = "00000000-0000-4000-8000-000000000001";
-
 const connectEnvSchema = z.object({
+  WA_RESTAURANT_ID: z.string().uuid("WA_RESTAURANT_ID must be a valid restaurant UUID"),
   WA_PHONE_NUMBER_ID: z.string().trim().min(1, "WA_PHONE_NUMBER_ID is required"),
   WA_BUSINESS_ACCOUNT_ID: z.string().trim().min(1, "WA_BUSINESS_ACCOUNT_ID is required"),
   WA_ACCESS_TOKEN: z.string().trim().min(1, "WA_ACCESS_TOKEN is required"),
-  WA_RESTAURANT_ID: z.string().uuid().default(DEMO_RESTAURANT_ID),
 });
 
+function parseOptionalCliFlags(argv: string[]): Partial<Record<string, string>> {
+  const overrides: Partial<Record<string, string>> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg.startsWith("--")) continue;
+    const [key, inline] = arg.slice(2).split("=", 2);
+    const val = inline !== undefined ? inline : argv[++i];
+    if (!val) continue;
+    if (key === "restaurant-id") overrides.WA_RESTAURANT_ID = val;
+    else if (key === "phone-number-id") overrides.WA_PHONE_NUMBER_ID = val;
+    else if (key === "waba-id") overrides.WA_BUSINESS_ACCOUNT_ID = val;
+    else if (key === "token") overrides.WA_ACCESS_TOKEN = val;
+  }
+  return overrides;
+}
+
 async function main(): Promise<void> {
-  const parsed = connectEnvSchema.safeParse(process.env);
+  const cliOverrides = parseOptionalCliFlags(process.argv.slice(2));
+  const parsed = connectEnvSchema.safeParse({
+    WA_RESTAURANT_ID: cliOverrides.WA_RESTAURANT_ID ?? process.env.WA_RESTAURANT_ID,
+    WA_PHONE_NUMBER_ID: cliOverrides.WA_PHONE_NUMBER_ID ?? process.env.WA_PHONE_NUMBER_ID,
+    WA_BUSINESS_ACCOUNT_ID:
+      cliOverrides.WA_BUSINESS_ACCOUNT_ID ?? process.env.WA_BUSINESS_ACCOUNT_ID,
+    WA_ACCESS_TOKEN: cliOverrides.WA_ACCESS_TOKEN ?? process.env.WA_ACCESS_TOKEN,
+  });
+
   if (!parsed.success) {
-    console.error("❌ Invalid WhatsApp connection environment variables:");
+    console.error("❌ Invalid WhatsApp connection arguments / environment variables:");
     for (const [key, issues] of Object.entries(parsed.error.flatten().fieldErrors)) {
       console.error(` - ${key}: ${(issues as string[]).join(", ")}`);
     }
+    console.error(
+      "   Provide WA_RESTAURANT_ID, WA_PHONE_NUMBER_ID, WA_BUSINESS_ACCOUNT_ID, WA_ACCESS_TOKEN via env or --restaurant-id / --phone-number-id / --waba-id / --token flags."
+    );
     process.exit(1);
   }
 

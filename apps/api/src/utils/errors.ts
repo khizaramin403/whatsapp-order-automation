@@ -42,6 +42,10 @@ export class AppError extends Error {
     return new AppError(message, 403, ErrorCode.FORBIDDEN, details);
   }
 
+  static conflict(message = "Resource already exists", details?: unknown) {
+    return new AppError(message, 409, ErrorCode.CONFLICT, details);
+  }
+
   static notFound(message = "Resource not found", details?: unknown) {
     return new AppError(message, 404, ErrorCode.NOT_FOUND, details);
   }

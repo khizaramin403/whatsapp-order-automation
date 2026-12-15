@@ -109,6 +109,27 @@ export class AuthController {
       next(error);
     }
   };
+
+  changePassword = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw AppError.unauthenticated("Authentication required");
+      }
+
+      const { current_password, new_password } = req.body;
+      const currentRefreshToken = req.cookies?.[env.REFRESH_TOKEN_COOKIE_NAME];
+      const result = await this.service.changePassword(
+        req.user.userId,
+        current_password,
+        new_password,
+        currentRefreshToken
+      );
+
+      sendSuccess(res, result);
+    } catch (error) {
+      next(error);
+    }
+  };
 }
 
 export const authController = new AuthController();

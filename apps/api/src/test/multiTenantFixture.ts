@@ -85,6 +85,7 @@ export async function setupMultiTenantFixture() {
       create: {
         id: h.id,
         name: h.name,
+        slug: `${h.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${h.id.slice(0, 8)}`,
         currency: h.currency,
         timezone: h.timezone,
         delivery_fee: h.delivery_fee,

@@ -53,18 +53,24 @@ export default async function globalSetup() {
         apiDir,
         "prisma/migrations/20261214120000_add_order_event_customer_notified/migration.sql"
       );
+      const m6Path = path.resolve(
+        apiDir,
+        "prisma/migrations/20261215000000_add_restaurant_slug_and_must_change_password/migration.sql"
+      );
 
       const m1Sql = fs.readFileSync(m1Path, "utf-8");
       const m2Sql = fs.readFileSync(m2Path, "utf-8");
       const m3Sql = fs.readFileSync(m3Path, "utf-8");
       const m4Sql = fs.readFileSync(m4Path, "utf-8");
       const m5Sql = fs.readFileSync(m5Path, "utf-8");
+      const m6Sql = fs.readFileSync(m6Path, "utf-8");
 
       await testClient.query(m1Sql);
       await testClient.query(m2Sql);
       await testClient.query(m3Sql);
       await testClient.query(m4Sql);
       await testClient.query(m5Sql);
+      await testClient.query(m6Sql);
 
       console.log(`[Test Setup] Migrations applied. Seeding base demo data into ${testDbName}...`);
       execSync("pnpm exec tsx prisma/seed.ts", {
@@ -119,6 +125,20 @@ export default async function globalSetup() {
         const m5Sql = fs.readFileSync(m5Path, "utf-8");
         await testClient.query(m5Sql);
         console.log(`[Test Setup] Applied incremental migration for order_events.customer_notified.`);
+      }
+
+      const slugColCheck = await testClient.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'restaurants' AND column_name = 'slug'"
+      );
+      if (slugColCheck.rowCount === 0) {
+        const apiDir = path.resolve(__dirname, "../..");
+        const m6Path = path.resolve(
+          apiDir,
+          "prisma/migrations/20261215000000_add_restaurant_slug_and_must_change_password/migration.sql"
+        );
+        const m6Sql = fs.readFileSync(m6Path, "utf-8");
+        await testClient.query(m6Sql);
+        console.log(`[Test Setup] Applied incremental migration for restaurants.slug and users.must_change_password.`);
       }
     }
 

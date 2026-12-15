@@ -8,6 +8,7 @@ import { analyticsRouter } from "./analytics.routes";
 import { webhookRouter } from "./webhook.routes";
 import { eventsRouter } from "./events.routes";
 import { pushRouter } from "./push.routes";
+import { adminRouter } from "./admin.routes";
 
 export const apiV1Router = Router();
 
@@ -48,5 +49,8 @@ apiV1Router.use("/events", eventsRouter);
 
 // Web Push subscription (/api/v1/push)
 apiV1Router.use("/push", pushRouter);
+
+// Super-admin hotel onboarding & management (/api/v1/admin)
+apiV1Router.use("/admin", adminRouter);
 
 export default apiV1Router;

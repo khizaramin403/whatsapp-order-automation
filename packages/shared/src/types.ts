@@ -30,6 +30,7 @@ export type OrderType = "delivery" | "dine_in" | "pickup";
 export interface Restaurant {
   id: string;
   name: string;
+  slug?: string;
   timezone: string;
   currency: string;
   default_language: SupportedLanguage;
@@ -65,6 +66,7 @@ export interface User {
   language: SupportedLanguage;
   avatar_key: string | null;
   is_active: boolean;
+  must_change_password?: boolean;
   created_at?: Date | string;
   updated_at?: Date | string;
 }

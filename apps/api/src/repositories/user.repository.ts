@@ -6,6 +6,7 @@ export type UserWithRestaurantSummary = User & {
     id: string;
     name: string;
     sound_notifications: boolean;
+    is_active: boolean;
   } | null;
 };
 
@@ -19,6 +20,7 @@ export class UserRepository {
             id: true,
             name: true,
             sound_notifications: true,
+            is_active: true,
           },
         },
       },
@@ -34,6 +36,7 @@ export class UserRepository {
             id: true,
             name: true,
             sound_notifications: true,
+            is_active: true,
           },
         },
       },
@@ -44,6 +47,35 @@ export class UserRepository {
     return prisma.user.update({
       where: { id },
       data: { language },
+    });
+  }
+
+  async updatePasswordAndRevokeOtherSessions(
+    id: string,
+    passwordHash: string,
+    keepTokenHash?: string
+  ): Promise<User> {
+    return prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: {
+          password_hash: passwordHash,
+          must_change_password: false,
+        },
+      });
+
+      await tx.refreshToken.updateMany({
+        where: {
+          user_id: id,
+          revoked_at: null,
+          ...(keepTokenHash ? { token_hash: { not: keepTokenHash } } : {}),
+        },
+        data: {
+          revoked_at: new Date(),
+        },
+      });
+
+      return updated;
     });
   }
 }

@@ -436,6 +436,7 @@ describe("Two-Hotel Tenant Isolation via phone_number_id in Webhook + BotRunner"
         {
           id: HOTEL_A_ID,
           name: "Iso Hotel Alpha",
+          slug: "iso-hotel-alpha",
           currency: "PKR",
           default_language: "en",
           timezone: "Asia/Karachi",
@@ -445,6 +446,7 @@ describe("Two-Hotel Tenant Isolation via phone_number_id in Webhook + BotRunner"
         {
           id: HOTEL_B_ID,
           name: "Iso Hotel Beta",
+          slug: "iso-hotel-beta",
           currency: "AED",
           default_language: "ar",
           timezone: "Asia/Dubai",

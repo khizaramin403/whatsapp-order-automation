@@ -16,6 +16,14 @@ export const languageSchema = z.object({
   }),
 });
 
+export const changePasswordSchema = z.object({
+  current_password: z.string().min(1, "Current password is required"),
+  new_password: z
+    .string()
+    .min(8, "New password must be at least 8 characters")
+    .max(128, "New password must be at most 128 characters"),
+});
+
 export const authRouter = Router();
 
 authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), authController.login);
@@ -28,6 +36,13 @@ authRouter.patch(
   dashboardLimiter,
   validate({ body: languageSchema }),
   authController.updateLanguage
+);
+authRouter.post(
+  "/change-password",
+  authenticate,
+  dashboardLimiter,
+  validate({ body: changePasswordSchema }),
+  authController.changePassword
 );
 
 export default authRouter;

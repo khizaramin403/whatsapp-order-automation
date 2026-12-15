@@ -23,6 +23,7 @@ export interface ApiUserDto {
   role: Role;
   language: SupportedLanguage;
   avatar_key?: string | null;
+  must_change_password?: boolean;
   restaurant_id: string | null;
   restaurant?: {
     id: string;
@@ -39,6 +40,7 @@ export function mapApiUserToProfile(dto: ApiUserDto): UserProfile {
     role: dto.role,
     language: dto.language || "en",
     avatar_key: dto.avatar_key ?? null,
+    must_change_password: dto.must_change_password ?? false,
     restaurantId: dto.restaurant_id ?? null,
     restaurant: dto.restaurant ?? null,
   };

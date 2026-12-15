@@ -59,6 +59,7 @@ export interface LoginResult {
     role: Role;
     language: SupportedLanguage;
     avatar_key?: string | null;
+    must_change_password?: boolean;
     restaurant_id: string | null;
     restaurant?: {
       id: string;

@@ -90,7 +90,9 @@ export default function LoginPage() {
         await setLocale(profile.language);
       }
 
-      const redirectPath = ROLE_HOME_PAGES[profile.role] || "/orders";
+      const redirectPath = profile.must_change_password
+        ? "/change-password"
+        : ROLE_HOME_PAGES[profile.role] || "/orders";
       router.push(redirectPath);
       router.refresh();
     } catch (err) {

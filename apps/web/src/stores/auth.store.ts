@@ -11,6 +11,7 @@ export interface UserProfile {
   role: UserRole;
   language: SupportedLanguage;
   avatar_key?: string | null;
+  must_change_password?: boolean;
   restaurantId: string | null;
   restaurant?: {
     id: string;
@@ -27,6 +28,7 @@ export interface AuthState {
   setAuth: (token: string, user: UserProfile) => void;
   setAccessToken: (token: string | null) => void;
   setUserLanguage: (language: SupportedLanguage) => void;
+  setMustChangePassword: (mustChange: boolean) => void;
   setInitialized: (initialized: boolean) => void;
   clearAuth: () => void;
 }
@@ -43,6 +45,10 @@ export const useAuth = create<AuthState>()((set) => ({
   setUserLanguage: (language) =>
     set((state) => ({
       user: state.user ? { ...state.user, language } : null,
+    })),
+  setMustChangePassword: (must_change_password) =>
+    set((state) => ({
+      user: state.user ? { ...state.user, must_change_password } : null,
     })),
   setInitialized: (isInitialized) => set({ isInitialized }),
   clearAuth: () => set({ accessToken: null, user: null, isInitialized: true }),

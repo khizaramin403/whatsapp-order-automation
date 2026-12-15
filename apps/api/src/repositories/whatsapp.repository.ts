@@ -40,6 +40,9 @@ export interface WhatsappCredentialsRecord {
   phone_number_id: string;
   waba_id: string;
   access_token_enc: string;
+  restaurant?: {
+    is_active: boolean;
+  };
 }
 
 export interface CustomerOutboundRecord {
@@ -93,6 +96,11 @@ export class WhatsappRepository {
         phone_number_id: true,
         waba_id: true,
         access_token_enc: true,
+        restaurant: {
+          select: {
+            is_active: true,
+          },
+        },
       },
     });
   }
@@ -113,27 +121,46 @@ export class WhatsappRepository {
       throw AppError.notFound(`Restaurant not found: ${input.restaurantId}`);
     }
 
-    return prisma.restaurantWhatsapp.upsert({
-      where: { restaurant_id: input.restaurantId },
-      create: {
-        restaurant_id: input.restaurantId,
-        phone_number_id: input.phoneNumberId,
-        waba_id: input.wabaId,
-        access_token_enc: input.accessTokenEnc,
-      },
-      update: {
-        phone_number_id: input.phoneNumberId,
-        waba_id: input.wabaId,
-        access_token_enc: input.accessTokenEnc,
-      },
-      select: {
-        id: true,
-        restaurant_id: true,
-        phone_number_id: true,
-        waba_id: true,
-        updated_at: true,
-      },
+    const existingWithPhone = await prisma.restaurantWhatsapp.findUnique({
+      where: { phone_number_id: input.phoneNumberId },
+      select: { restaurant_id: true },
     });
+    if (existingWithPhone && existingWithPhone.restaurant_id !== input.restaurantId) {
+      throw AppError.conflict(
+        `WhatsApp phone_number_id '${input.phoneNumberId}' is already connected to another hotel (${existingWithPhone.restaurant_id}). Each hotel must have a unique phone_number_id.`
+      );
+    }
+
+    try {
+      return await prisma.restaurantWhatsapp.upsert({
+        where: { restaurant_id: input.restaurantId },
+        create: {
+          restaurant_id: input.restaurantId,
+          phone_number_id: input.phoneNumberId,
+          waba_id: input.wabaId,
+          access_token_enc: input.accessTokenEnc,
+        },
+        update: {
+          phone_number_id: input.phoneNumberId,
+          waba_id: input.wabaId,
+          access_token_enc: input.accessTokenEnc,
+        },
+        select: {
+          id: true,
+          restaurant_id: true,
+          phone_number_id: true,
+          waba_id: true,
+          updated_at: true,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw AppError.conflict(
+          `WhatsApp phone_number_id '${input.phoneNumberId}' is already connected to another hotel. Each hotel must have a unique phone_number_id.`
+        );
+      }
+      throw error;
+    }
   }
 
   async upsertCustomerByPhone(

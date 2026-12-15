@@ -48,6 +48,7 @@ enum PaymentStatus {
 model Restaurant {
   id               String   @id @default(uuid())
   name             String
+  slug             String   @unique
   timezone         String   @default("Asia/Karachi")
   currency         String   @default("PKR")
   default_language String   @default("en")
@@ -116,9 +117,10 @@ model User {
   password_hash String
   role          Role
   language      String   @default("en")
-  avatar_key    String?
-  is_active     Boolean  @default(true)
-  created_at    DateTime @default(now())
+  avatar_key           String?
+  is_active            Boolean  @default(true)
+  must_change_password Boolean  @default(false)
+  created_at           DateTime @default(now())
   updated_at    DateTime @updatedAt
 
   restaurant            Restaurant?           @relation(fields: [restaurant_id], references: [id], onDelete: Cascade)

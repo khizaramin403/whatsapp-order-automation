@@ -2,7 +2,11 @@ import { z } from "zod";
 import { zodToJsonSchema } from "zod-to-json-schema";
 
 // Import existing Zod schemas from route definitions to keep docs and validation in sync
-import { loginSchema, languageSchema } from "../routes/auth.routes";
+import { loginSchema, languageSchema, changePasswordSchema } from "../routes/auth.routes";
+import {
+  createRestaurantSchema,
+  updateRestaurantStatusSchema,
+} from "../routes/admin.routes";
 import {
   updateStatusSchema,
   updatePaymentSchema,
@@ -155,6 +159,9 @@ export const openapiDocument = {
       PaginationMeta: paginationMetaSchema,
       LoginRequest: toSchema(loginSchema),
       LanguageRequest: toSchema(languageSchema),
+      ChangePasswordRequest: toSchema(changePasswordSchema),
+      CreateRestaurantRequest: toSchema(createRestaurantSchema),
+      UpdateRestaurantStatusRequest: toSchema(updateRestaurantStatusSchema),
       UpdateOrderStatusRequest: toSchema(updateStatusSchema),
       UpdatePaymentStatusRequest: toSchema(updatePaymentSchema),
       CreateCategoryRequest: toSchema(createCategorySchema),
@@ -411,6 +418,95 @@ export const openapiDocument = {
           400: { $ref: "#/components/responses/ValidationError" },
           401: { $ref: "#/components/responses/UnauthorizedError" },
           429: { $ref: "#/components/responses/RateLimitedError" },
+        },
+      },
+    },
+    "/api/v1/auth/change-password": {
+      post: {
+        tags: ["Authentication"],
+        summary: "Change Password & Clear Temporary Flag",
+        description:
+          "Verifies the current password, sets a new bcrypt-hashed password, clears must_change_password, and revokes all other active refresh sessions for the user.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ChangePasswordRequest" } },
+          },
+        },
+        responses: {
+          200: { description: "Password changed and other sessions revoked" },
+          400: { $ref: "#/components/responses/ValidationError" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+        },
+      },
+    },
+
+    // ==========================================
+    // Admin (super_admin only)
+    // ==========================================
+    "/api/v1/admin/restaurants": {
+      get: {
+        tags: ["Admin"],
+        summary: "List Restaurants (super_admin only)",
+        description: "Super-admin only. Returns paginated list of onboarded hotels.",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "search", in: "query", schema: { type: "string" } },
+          { name: "is_active", in: "query", schema: { type: "boolean" } },
+          { name: "page", in: "query", schema: { type: "integer", default: 1 } },
+          { name: "pageSize", in: "query", schema: { type: "integer", default: 20 } },
+        ],
+        responses: {
+          200: { description: "Paginated list of restaurants" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+        },
+      },
+      post: {
+        tags: ["Admin"],
+        summary: "Onboard New Restaurant (super_admin only)",
+        description:
+          "Super-admin only. Creates a restaurant, its default settings rows, and its owner user with a generated temporary password in ONE transaction. The temporary password is returned ONCE.",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/CreateRestaurantRequest" } },
+          },
+        },
+        responses: {
+          201: { description: "Restaurant, owner, and defaults created" },
+          400: { $ref: "#/components/responses/ValidationError" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+          409: { description: "Slug or owner email conflict" },
+        },
+      },
+    },
+    "/api/v1/admin/restaurants/{id}": {
+      patch: {
+        tags: ["Admin"],
+        summary: "Deactivate or Reactivate Restaurant (super_admin only)",
+        description:
+          "Super-admin only. Sets is_active on a restaurant. Deactivating revokes all active refresh sessions for that hotel, blocks login, and stops bot replies.",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/UpdateRestaurantStatusRequest" } },
+          },
+        },
+        responses: {
+          200: { description: "Restaurant active status updated" },
+          400: { $ref: "#/components/responses/ValidationError" },
+          401: { $ref: "#/components/responses/UnauthorizedError" },
+          403: { $ref: "#/components/responses/ForbiddenError" },
+          404: { $ref: "#/components/responses/NotFoundError" },
         },
       },
     },

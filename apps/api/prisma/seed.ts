@@ -46,6 +46,7 @@ async function main() {
     data: {
       id: DEMO_RESTAURANT_ID,
       name: "Grand Continental Hotel & Suites",
+      slug: "grand-continental-hotel-suites",
       timezone: "Asia/Karachi",
       currency: "PKR",
       default_language: "en",

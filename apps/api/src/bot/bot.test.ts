@@ -559,6 +559,7 @@ describe("Bot State Machine & Menu Navigation (Step 4.3)", () => {
         create: {
           id: BOT_TEST_HOTEL_ID,
           name: "Bot Runner Test Hotel",
+          slug: "bot-runner-test-hotel",
           currency: "PKR",
           timezone: "Asia/Karachi",
           is_active: true,

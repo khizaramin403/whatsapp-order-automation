@@ -252,6 +252,7 @@ export class BotRepository {
       select: {
         id: true,
         name: true,
+        is_active: true,
         currency: true,
         default_language: true,
         timezone: true,

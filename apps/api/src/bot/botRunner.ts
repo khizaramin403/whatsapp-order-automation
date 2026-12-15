@@ -261,10 +261,10 @@ export async function handleInboundMessage(
     botRepo.getMenuForBot(restaurantId),
   ]);
 
-  if (!customer || !hotel) {
+  if (!customer || !hotel || hotel.is_active === false) {
     logger.warn(
       { restaurantId, customerId, messageId: jobData.messageId },
-      "Skipping bot turn: customer or hotel not found"
+      "Skipping bot turn: customer or active hotel not found"
     );
     return null;
   }

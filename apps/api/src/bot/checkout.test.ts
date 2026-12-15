@@ -95,6 +95,7 @@ describe("Checkout Flow (Cart -> Confirmed Order) - Step 4.5", () => {
       create: {
         id: CHECKOUT_HOTEL_ID,
         name: "Checkout Test Hotel",
+        slug: "checkout-test-hotel",
         currency: "PKR",
         timezone: "Asia/Karachi",
         default_language: "en",

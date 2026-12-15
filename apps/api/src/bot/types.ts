@@ -44,6 +44,7 @@ export interface BotMenuData {
 
 export interface BotHotelSettings extends HotelBotOverrides {
   id: string;
+  is_active?: boolean;
   currency: string;
   default_language: string;
   timezone?: string;

@@ -637,5 +637,29 @@
     "deniedToast": "Notification ki ijazat nahi di gayi",
     "missingKeyToast": "Server par Web Push abhi configure nahi hai",
     "errorToast": "Push notifications on nahi ho sake"
+  },
+  "changePassword": {
+    "title": "Apna password tabdeel karein",
+    "subtitle": "Dashboard kholne se pehle apna aarzi password tabdeel karein.",
+    "currentLabel": "Maujooda aarzi password",
+    "currentPlaceholder": "Maujooda password darj karein",
+    "newLabel": "Naya password",
+    "newPlaceholder": "Kam az kam 8 characters",
+    "confirmLabel": "Naya password dobara likhein",
+    "confirmPlaceholder": "Naya password dubara darj karein",
+    "showPassword": "Password dikhayein",
+    "hidePassword": "Password chupayein",
+    "submitButton": "Password update karein",
+    "submitting": "Password update ho raha hai...",
+    "signOutButton": "Sign out",
+    "successToast": "Password kamyabi se tabdeel ho gaya.",
+    "sessionNotice": "Aap ke account ke baqi sab active sessions sign out ho jayenge.",
+    "errors": {
+      "currentRequired": "Maujooda password zaroori hai.",
+      "newMinLength": "Naya password kam az kam 8 characters ka hona chahiye.",
+      "mismatch": "Dono passwords aapas mein nahi milte.",
+      "sameAsCurrent": "Naya password maujooda password se mukhtalif hona chahiye.",
+      "incorrectCurrent": "Maujooda password ghalat hai."
+    }
   }
 }

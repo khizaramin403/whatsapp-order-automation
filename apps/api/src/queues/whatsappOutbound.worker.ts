@@ -141,6 +141,14 @@ async function executeOutboundJob(
     throw new UnrecoverableError(`WhatsApp credentials missing for hotel ${restaurantId}`);
   }
 
+  if (credentials.restaurant && !credentials.restaurant.is_active) {
+    logger.warn(
+      { restaurantId },
+      `Skipping outbound WhatsApp message: hotel ${restaurantId} is inactive`
+    );
+    throw new UnrecoverableError(`Hotel ${restaurantId} is inactive`);
+  }
+
   const customer = await repository.findCustomerForOutbound(restaurantId, customerId);
   if (!customer) {
     logger.error(

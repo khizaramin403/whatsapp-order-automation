@@ -9,6 +9,7 @@
     "worker:start": "node dist/worker.js",
     "whatsapp:connect": "tsx src/scripts/connectWhatsapp.ts",
     "whatsapp:simulate": "tsx src/scripts/simulateWhatsapp.ts",
+    "hotel:create": "tsx src/scripts/createHotel.ts",
     "events:watch": "tsx src/scripts/watchEvents.ts",
     "push:generate-keys": "tsx src/scripts/generateVapidKeys.ts",
     "email:preview": "tsx src/scripts/previewEmails.ts",

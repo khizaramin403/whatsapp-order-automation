@@ -22,6 +22,7 @@ export interface UserSummary {
   role: Role;
   language: string;
   avatar_key: string | null;
+  must_change_password: boolean;
   restaurant_id: string | null;
   restaurant?: {
     id: string;
@@ -83,6 +84,10 @@ export class AuthService {
       throw AppError.forbidden("Account is inactive");
     }
 
+    if (user.restaurant && !user.restaurant.is_active) {
+      throw AppError.forbidden("Hotel account is inactive");
+    }
+
     // Generate JWT access token (15 mins)
     const tokenPayload: AccessTokenPayload = {
       userId: user.id,
@@ -110,8 +115,15 @@ export class AuthService {
       role: user.role,
       language: user.language,
       avatar_key: user.avatar_key,
+      must_change_password: user.must_change_password,
       restaurant_id: user.restaurant_id,
-      restaurant: user.restaurant,
+      restaurant: user.restaurant
+        ? {
+            id: user.restaurant.id,
+            name: user.restaurant.name,
+            sound_notifications: user.restaurant.sound_notifications,
+          }
+        : null,
     };
 
     return {
@@ -146,9 +158,9 @@ export class AuthService {
       throw AppError.unauthenticated("Refresh token expired");
     }
 
-    // Check user validity
+    // Check user and restaurant validity
     const user = await this.userRepo.findById(tokenRecord.user_id);
-    if (!user || !user.is_active) {
+    if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.unauthenticated("User account not found or inactive");
     }
 
@@ -192,7 +204,7 @@ export class AuthService {
 
   async getCurrentUser(userId: string): Promise<UserSummary> {
     const user = await this.userRepo.findById(userId);
-    if (!user || !user.is_active) {
+    if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.unauthenticated("User not found or inactive");
     }
 
@@ -203,14 +215,21 @@ export class AuthService {
       role: user.role,
       language: user.language,
       avatar_key: user.avatar_key,
+      must_change_password: user.must_change_password,
       restaurant_id: user.restaurant_id,
-      restaurant: user.restaurant,
+      restaurant: user.restaurant
+        ? {
+            id: user.restaurant.id,
+            name: user.restaurant.name,
+            sound_notifications: user.restaurant.sound_notifications,
+          }
+        : null,
     };
   }
 
   async updateUserLanguage(userId: string, language: string): Promise<{ id: string; language: string }> {
     const user = await this.userRepo.findById(userId);
-    if (!user || !user.is_active) {
+    if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.unauthenticated("User not found or inactive");
     }
 
@@ -218,6 +237,44 @@ export class AuthService {
     return {
       id: updated.id,
       language: updated.language,
+    };
+  }
+
+  async changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+    currentRefreshToken?: string
+  ): Promise<{ message: string; must_change_password: boolean }> {
+    const user = await this.userRepo.findById(userId);
+    if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
+      throw AppError.forbidden("Account is inactive");
+    }
+
+    const currentMatches = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!currentMatches) {
+      throw AppError.badRequest("Current password is incorrect");
+    }
+
+    if (currentPassword === newPassword) {
+      throw AppError.validation("New password must be different from the current password");
+    }
+
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
+    const keepTokenHash =
+      currentRefreshToken && typeof currentRefreshToken === "string"
+        ? this.hashRefreshToken(currentRefreshToken)
+        : undefined;
+
+    await this.userRepo.updatePasswordAndRevokeOtherSessions(
+      userId,
+      newPasswordHash,
+      keepTokenHash
+    );
+
+    return {
+      message: "Password changed successfully",
+      must_change_password: false,
     };
   }
 }
