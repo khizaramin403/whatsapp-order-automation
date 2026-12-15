@@ -208,3 +208,49 @@ Local backups on the same disk do not protect against hardware loss, accidental 
    Sync `payment-proofs/` back from off-site storage into `apps/api/storage/payment-proofs/` (or the configured R2/Supabase Storage bucket) so non-expired `payment_proofs.storage_key` records resolve cleanly.
 8. **Start the API, worker, and web app and smoke-test:**
    Restart `apps/api`, the BullMQ worker, Redis, and `apps/web`, log in to the dashboard, check `/orders` and a recent active payment proof image, and verify Meta webhook delivery resumes cleanly.
+
+---
+
+## 8. Complete Scripts Reference
+
+### Root Workspace (`package.json` & `scripts/`)
+
+| Script / Command | Purpose | Usage |
+|---|---|---|
+| `pnpm dev` | Run web, API, and BullMQ worker concurrently for local dev | `pnpm dev` |
+| `pnpm dev:web` / `dev:api` / `dev:worker` | Run a single process in watch mode | `pnpm dev:api` |
+| `pnpm db:up` / `pnpm db:down` | Start or stop Docker PostgreSQL & Redis | `pnpm db:up` |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test` / `pnpm build` | Workspace-wide ESLint + RTL check, TypeScript check, tests, and production builds | `pnpm build` |
+| `pnpm load:test` | Full Step 6.8 load suite (2m webhook @ 200/min + 2m dashboard @ 100 users) against `whatsapp_orders_load` only | `pnpm load:test` |
+| `pnpm load:webhook` / `pnpm load:dashboard` | Run individual load scenarios against an already-running `whatsapp_orders_load` API/worker (`DATABASE_URL` pointing to `whatsapp_orders_load`) | `$env:DATABASE_URL="postgresql://postgres:postgres@localhost:5432/whatsapp_orders_load"; pnpm load:dashboard` |
+| `scripts/backup.ps1` / `scripts/backup.sh` | Compressed `pg_dump -Fc` backup to `backups/` keeping 14 newest archives | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/backup.ps1` |
+| `scripts/restore-test.ps1` / `scripts/restore-test.sh` | Restore newest backup into a temporary DB, print sanity counts, and drop it | `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/restore-test.ps1` |
+
+### Backend (`apps/api/package.json` — run via `pnpm --filter @app/api <script>`)
+
+| Script | Purpose | Usage |
+|---|---|---|
+| `dev` / `worker` | Watch-mode Express API and BullMQ workers (`tsx watch`) | `pnpm --filter @app/api dev` |
+| `start` / `worker:start` | Run compiled production JS (`dist/index.js`, `dist/worker.js`) | `pnpm --filter @app/api start` |
+| `build` / `typecheck` / `lint` / `test` | Compile TypeScript, typecheck, ESLint, and run Vitest suite | `pnpm --filter @app/api test` |
+| `prisma:migrate` / `prisma:generate` / `prisma:seed` / `prisma:studio` | Manage PostgreSQL schema migrations, Prisma client, seed demo data, and Studio | `pnpm --filter @app/api prisma:migrate` |
+| `hotel:create` | Onboard a new hotel + owner with one-time temporary password | `pnpm --filter @app/api hotel:create -- "<Hotel>" "<Owner>" "<email>"` |
+| `whatsapp:connect` | Encrypt and store/rotate hotel WhatsApp `phone_number_id`, `waba_id`, and token | Read `WA_*` env vars, then `pnpm --filter @app/api whatsapp:connect <hotel-id>` |
+| `whatsapp:simulate` | Send a signed fake WhatsApp webhook POST locally for testing | `pnpm --filter @app/api whatsapp:simulate -- +923001234567 "menu"` |
+| `events:watch` | Stream live SSE events for a hotel user in terminal | `pnpm --filter @app/api events:watch` |
+| `push:generate-keys` | Generate Web Push VAPID key pair for `.env` | `pnpm --filter @app/api push:generate-keys` |
+| `email:preview` / `email:test` | Render email previews or send a test email using current SMTP `.env` | `pnpm --filter @app/api email:test` |
+| `cleanup:run` | Run data & payment-proof retention cleanup (`CLEANUP_DRY_RUN=true` for dry run) | `pnpm --filter @app/api cleanup:run` |
+| `queues:status` | Print `waiting`, `active`, `failed`, `delayed`, and `completed` counts for all 5 queues | `pnpm --filter @app/api queues:status` |
+| `sentry:test` | Send a scrubbed test error to configured `SENTRY_DSN` | `pnpm --filter @app/api sentry:test` |
+| `db:seed-load` | Seed 50 hotels / 1M orders into local `whatsapp_orders_load` only | `$env:DATABASE_URL="postgresql://postgres:postgres@localhost:5432/whatsapp_orders_load"; pnpm --filter @app/api db:seed-load` |
+| `db:explain` | Run `EXPLAIN (ANALYZE, BUFFERS)` on hot queries | `pnpm --filter @app/api db:explain` |
+
+### Frontend (`apps/web/package.json` — run via `pnpm --filter @app/web <script>`)
+
+| Script | Purpose | Usage |
+|---|---|---|
+| `dev` / `build` / `start` | Next.js dev server, production build, and start server | `pnpm --filter @app/web build` |
+| `typecheck` / `lint` / `check:rtl` | TypeScript check, ESLint + Tailwind logical-class RTL check | `pnpm --filter @app/web lint` |
+| `pwa:icons` | Generate 192px/512px/maskable PWA app icons | `pnpm --filter @app/web pwa:icons` |
+

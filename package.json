@@ -11,11 +11,16 @@
     "lint": "pnpm -r run lint",
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r --if-present run test",
+    "load:test": "apps\\api\\node_modules\\.bin\\tsx load-tests/run-all.ts",
+    "load:webhook": "apps\\api\\node_modules\\.bin\\tsx load-tests/webhook-load.ts",
+    "load:dashboard": "apps\\api\\node_modules\\.bin\\tsx load-tests/dashboard-load.ts",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/autocannon": "^7.12.7",
+    "autocannon": "^9.0.0",
     "concurrently": "10.0.7",
     "eslint": "9.39.5",
     "eslint-config-prettier": "10.1.8",

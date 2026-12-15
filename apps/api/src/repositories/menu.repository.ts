@@ -304,28 +304,28 @@ export class MenuRepository {
       where.is_available = options.isAvailable;
     }
 
-    // If search is provided, find matching entity_ids in menu_translations or match directly
-    if (options.search && options.search.trim()) {
-      const term = options.search.trim();
-      const matchingTranslations = await prisma.menuTranslation.findMany({
-        where: {
-          restaurant_id: restaurantId,
-          entity_type: "item",
-          OR: [
-            { name: { contains: term, mode: "insensitive" } },
-            { description: { contains: term, mode: "insensitive" } },
-            { aliases: { has: term.toLowerCase() } },
-          ],
-        },
-        select: { entity_id: true },
-      });
+    return prisma.$transaction(async (tx) => {
+      // If search is provided, find matching entity_ids in menu_translations or match directly
+      if (options.search && options.search.trim()) {
+        const term = options.search.trim();
+        const matchingTranslations = await tx.menuTranslation.findMany({
+          where: {
+            restaurant_id: restaurantId,
+            entity_type: "item",
+            OR: [
+              { name: { contains: term, mode: "insensitive" } },
+              { description: { contains: term, mode: "insensitive" } },
+              { aliases: { has: term.toLowerCase() } },
+            ],
+          },
+          select: { entity_id: true },
+        });
 
-      const matchingItemIds = matchingTranslations.map((t) => t.entity_id);
-      where.id = { in: matchingItemIds };
-    }
+        const matchingItemIds = matchingTranslations.map((t) => t.entity_id);
+        where.id = { in: matchingItemIds };
+      }
 
-    const [items, total] = await Promise.all([
-      prisma.menuItem.findMany({
+      const items = await tx.menuItem.findMany({
         where,
         orderBy: [{ sort_order: "asc" }, { created_at: "desc" }],
         skip: options.skip,
@@ -335,32 +335,35 @@ export class MenuRepository {
             select: { id: true, sort_order: true },
           },
         },
-      }),
-      prisma.menuItem.count({ where }),
-    ]);
+      });
+      const total = await tx.menuItem.count({ where });
 
-    const itemIds = items.map((i) => i.id);
-    const translations = await prisma.menuTranslation.findMany({
-      where: {
-        restaurant_id: restaurantId,
-        entity_type: "item",
-        entity_id: { in: itemIds },
-      },
+      const itemIds = items.map((i) => i.id);
+      const translations =
+        itemIds.length === 0
+          ? []
+          : await tx.menuTranslation.findMany({
+              where: {
+                restaurant_id: restaurantId,
+                entity_type: "item",
+                entity_id: { in: itemIds },
+              },
+            });
+
+      const translationMap = new Map<string, typeof translations>();
+      for (const t of translations) {
+        const list = translationMap.get(t.entity_id) || [];
+        list.push(t);
+        translationMap.set(t.entity_id, list);
+      }
+
+      const mappedItems = items.map((item) => ({
+        ...item,
+        translations: translationMap.get(item.id) || [],
+      }));
+
+      return [mappedItems, total] as const;
     });
-
-    const translationMap = new Map<string, typeof translations>();
-    for (const t of translations) {
-      const list = translationMap.get(t.entity_id) || [];
-      list.push(t);
-      translationMap.set(t.entity_id, list);
-    }
-
-    const mappedItems = items.map((item) => ({
-      ...item,
-      translations: translationMap.get(item.id) || [],
-    }));
-
-    return [mappedItems, total] as const;
   }
 
   async findItemById(restaurantId: string, itemId: string) {

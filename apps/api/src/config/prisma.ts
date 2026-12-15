@@ -49,7 +49,13 @@ const appPool = new pg.Pool({
   max: connectionLimit,
 });
 const appAdapter = new PrismaPg(appPool);
-const baseAppPrisma = new PrismaClient({ adapter: appAdapter });
+const baseAppPrisma = new PrismaClient({
+  adapter: appAdapter,
+  transactionOptions: {
+    maxWait: 10_000,
+    timeout: 15_000,
+  },
+});
 
 const migrateUrl = env.DATABASE_MIGRATE_URL ?? env.DATABASE_URL;
 const systemPool =

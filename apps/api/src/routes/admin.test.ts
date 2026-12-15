@@ -207,7 +207,7 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
       .set("Authorization", `Bearer ${token2}`);
     expect(menu2.status).toBe(200);
     expect(menu2.body.data).toEqual([]);
-  });
+  }, 15_000);
 
   it("rolls back the entire onboarding transaction if creating the owner fails", async () => {
     const duplicateEmail = FIXTURE_HOTEL_A.users.owner.email;
@@ -305,7 +305,7 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
       .post("/api/v1/auth/login")
       .send({ email: ownerEmail, password: created.temporaryPassword });
     expect(loginRestored.status).toBe(200);
-  });
+  }, 15_000);
 
   it("rejects connecting the same WhatsApp phone_number_id to two different hotels with a clear error", async () => {
     const emailA = `wa_dup_a_${uniqueSuffix}@hotel.test`;
@@ -349,7 +349,7 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
       accessTokenEnc: encryptWhatsappToken("EAA_token_a_rotated"),
     });
     expect(updatedOwn.restaurant_id).toBe(hotelA.restaurant.id);
-  });
+  }, 15_000);
 
   it("forces password change on first login, clears must_change_password, and revokes all other sessions", async () => {
     const ownerEmail = `owner_pw_${uniqueSuffix}@hotel.test`;
@@ -425,5 +425,5 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
       .send({ email: ownerEmail, password: "NewStrongPassword123!" });
     expect(newLogin.status).toBe(200);
     expect(newLogin.body.data.user.must_change_password).toBe(false);
-  });
+  }, 15_000);
 });

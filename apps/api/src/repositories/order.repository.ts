@@ -145,18 +145,17 @@ export class OrderRepository {
       ];
     }
 
-    const [orders, total] = await Promise.all([
-      prisma.order.findMany({
+    return prisma.$transaction(async (tx) => {
+      const orders = await tx.order.findMany({
         where,
         include: orderIncludes,
         orderBy: { created_at: "desc" },
         skip: pagination.skip,
         take: pagination.take,
-      }),
-      prisma.order.count({ where }),
-    ]);
-
-    return [orders, total];
+      });
+      const total = await tx.order.count({ where });
+      return [orders, total] as [OrderWithRelations[], number];
+    });
   }
 
   async findById(restaurantId: string, orderId: string): Promise<OrderWithRelations | null> {
