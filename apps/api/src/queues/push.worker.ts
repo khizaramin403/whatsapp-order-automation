@@ -1,4 +1,7 @@
+import crypto from "crypto";
 import { Job, Worker } from "bullmq";
+import { runWithLogContext } from "../config/requestContext";
+import { captureExhaustedJobException } from "../config/sentry";
 import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { buildPushNotificationPayload } from "../push/i18n";
 import { IPushClient, webPushClient } from "../push/pushClient";
@@ -129,7 +132,14 @@ async function executePushJob(
 export function createPushWorker(concurrency = 5): Worker<PushJobData> {
   const worker = new Worker<PushJobData>(
     WEB_PUSH_QUEUE,
-    async (job: Job<PushJobData>) => processPushJob(job.data),
+    async (job: Job<PushJobData>) =>
+      runWithLogContext(
+        {
+          requestId: job.data.requestId ?? String(job.id ?? crypto.randomUUID()),
+          restaurantId: job.data.restaurantId,
+        },
+        () => processPushJob(job.data)
+      ),
     {
       connection: getBullMqConnectionOptions(),
       concurrency,
@@ -137,15 +147,24 @@ export function createPushWorker(concurrency = 5): Worker<PushJobData> {
   );
 
   worker.on("failed", (job, err) => {
-    logger.error(
+    runWithLogContext(
       {
-        jobId: job?.id,
+        requestId: job?.data?.requestId ?? (job?.id ? String(job.id) : undefined),
         restaurantId: job?.data?.restaurantId,
-        orderId: job?.data?.orderId,
-        attemptsMade: job?.attemptsMade,
-        error: sanitizeErrorForLog(err),
       },
-      "Web Push job failed"
+      () => {
+        logger.error(
+          {
+            jobId: job?.id,
+            restaurantId: job?.data?.restaurantId,
+            orderId: job?.data?.orderId,
+            attemptsMade: job?.attemptsMade,
+            error: sanitizeErrorForLog(err),
+          },
+          "Web Push job failed"
+        );
+        captureExhaustedJobException(WEB_PUSH_QUEUE, job, err);
+      }
     );
   });
 

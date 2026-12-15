@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import { Queue } from "bullmq";
+import { getLogContext, runWithLogContext } from "../config/requestContext";
 import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { emailRepository, EmailRepository } from "../repositories/email.repository";
 import { logger } from "../utils/logger";
@@ -18,15 +20,18 @@ export type EmailJobData =
       kind: "new-order";
       restaurantId: string;
       orderId: string;
+      requestId?: string;
     }
   | {
       kind: "daily-summary-trigger";
       restaurantId: string;
+      requestId?: string;
     }
   | {
       kind: "daily-summary";
       restaurantId: string;
       dateKey: string;
+      requestId?: string;
     };
 
 export type NewOrderEmailEnqueuer = (
@@ -91,12 +96,14 @@ export async function enqueueNewOrderEmailIfEnabled(
       ? `payment-proof-email-${restaurantId}-${orderId}-${proofId}`
       : `new-order-email-${restaurantId}-${orderId}`;
 
+    const requestId = getLogContext().requestId;
     await queue.add(
       EMAIL_NEW_ORDER_JOB,
       {
         kind: "new-order",
         restaurantId,
         orderId,
+        ...(requestId ? { requestId } : {}),
       },
       {
         jobId,
@@ -125,16 +132,20 @@ export async function enqueueDailySummaryEmail(
   queueOverride?: Queue<EmailJobData>
 ): Promise<string> {
   const queue = queueOverride ?? getEmailQueue();
-  const job = await queue.add(
-    EMAIL_DAILY_SUMMARY_JOB,
-    {
-      kind: "daily-summary",
-      restaurantId,
-      dateKey,
-    },
-    {
-      jobId: getDailySummaryJobId(restaurantId, dateKey),
-    }
+  const requestId = getLogContext().requestId ?? crypto.randomUUID();
+  const job = await runWithLogContext({ requestId, restaurantId }, () =>
+    queue.add(
+      EMAIL_DAILY_SUMMARY_JOB,
+      {
+        kind: "daily-summary",
+        restaurantId,
+        dateKey,
+        requestId,
+      },
+      {
+        jobId: getDailySummaryJobId(restaurantId, dateKey),
+      }
+    )
   );
   return job.id ?? getDailySummaryJobId(restaurantId, dateKey);
 }

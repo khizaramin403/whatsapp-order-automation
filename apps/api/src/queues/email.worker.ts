@@ -1,5 +1,8 @@
+import crypto from "crypto";
 import { Job, UnrecoverableError, Worker } from "bullmq";
 import { env } from "../config/env";
+import { runWithLogContext } from "../config/requestContext";
+import { captureExhaustedJobException } from "../config/sentry";
 import { runWithTenantIfAbsent } from "../config/tenantContext";
 import {
   IMailClient,
@@ -196,7 +199,14 @@ export async function processEmailJob(
 export function createEmailWorker(concurrency = 5): Worker<EmailJobData> {
   const worker = new Worker<EmailJobData>(
     EMAIL_QUEUE,
-    async (job: Job<EmailJobData>) => processEmailJob(job.data),
+    async (job: Job<EmailJobData>) =>
+      runWithLogContext(
+        {
+          requestId: job.data.requestId ?? String(job.id ?? crypto.randomUUID()),
+          restaurantId: job.data.restaurantId,
+        },
+        () => processEmailJob(job.data)
+      ),
     {
       connection: getBullMqConnectionOptions(),
       concurrency,
@@ -204,15 +214,24 @@ export function createEmailWorker(concurrency = 5): Worker<EmailJobData> {
   );
 
   worker.on("failed", (job, err) => {
-    logger.error(
+    runWithLogContext(
       {
-        jobId: job?.id,
-        kind: job?.data?.kind,
+        requestId: job?.data?.requestId ?? (job?.id ? String(job.id) : undefined),
         restaurantId: job?.data?.restaurantId,
-        attemptsMade: job?.attemptsMade,
-        error: sanitizeErrorForLog(err),
       },
-      "Email job failed"
+      () => {
+        logger.error(
+          {
+            jobId: job?.id,
+            kind: job?.data?.kind,
+            restaurantId: job?.data?.restaurantId,
+            attemptsMade: job?.attemptsMade,
+            error: sanitizeErrorForLog(err),
+          },
+          "Email job failed"
+        );
+        captureExhaustedJobException(EMAIL_QUEUE, job, err);
+      }
     );
   });
 

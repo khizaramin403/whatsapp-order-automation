@@ -1,4 +1,7 @@
+import crypto from "crypto";
 import { Job, Worker } from "bullmq";
+import { runWithLogContext } from "../config/requestContext";
+import { captureExhaustedJobException } from "../config/sentry";
 import { cleanupService, type CleanupRunReport, type CleanupService } from "../services/cleanup.service";
 import { logger } from "../utils/logger";
 import { sanitizeErrorForLog } from "../utils/mask";
@@ -20,7 +23,13 @@ export async function processCleanupJob(
 export function createCleanupWorker(): Worker<CleanupJobData> {
   const worker = new Worker<CleanupJobData>(
     RETENTION_CLEANUP_QUEUE,
-    async (job: Job<CleanupJobData>) => processCleanupJob(job.data),
+    async (job: Job<CleanupJobData>) =>
+      runWithLogContext(
+        {
+          requestId: job.data?.requestId ?? String(job.id ?? crypto.randomUUID()),
+        },
+        () => processCleanupJob(job.data)
+      ),
     {
       connection: getBullMqConnectionOptions(),
       concurrency: 1,
@@ -28,13 +37,21 @@ export function createCleanupWorker(): Worker<CleanupJobData> {
   );
 
   worker.on("failed", (job, err) => {
-    logger.error(
+    runWithLogContext(
       {
-        jobId: job?.id,
-        attemptsMade: job?.attemptsMade,
-        error: sanitizeErrorForLog(err),
+        requestId: job?.data?.requestId ?? (job?.id ? String(job.id) : undefined),
       },
-      "Retention cleanup job failed"
+      () => {
+        logger.error(
+          {
+            jobId: job?.id,
+            attemptsMade: job?.attemptsMade,
+            error: sanitizeErrorForLog(err),
+          },
+          "Retention cleanup job failed"
+        );
+        captureExhaustedJobException(RETENTION_CLEANUP_QUEUE, job, err);
+      }
     );
   });
 

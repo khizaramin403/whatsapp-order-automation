@@ -10,6 +10,7 @@ export const RETENTION_CLEANUP_SCHEDULER_ID = "daily-retention-cleanup";
 
 export interface CleanupJobData {
   triggeredBy?: "schedule" | "manual";
+  requestId?: string;
 }
 
 let cleanupQueueInstance: Queue<CleanupJobData> | null = null;

@@ -12,6 +12,7 @@ import {
 } from "./live-orders-cache";
 import { useLiveStore } from "../stores/live.store";
 import { useUI } from "../stores/ui.store";
+import { scrubWebSentryEvent } from "./sentry-scrub";
 import type { PaginatedResponse, RawOrder } from "./api/index";
 
 function makeRawOrder(overrides: Partial<RawOrder> = {}): RawOrder {
@@ -304,5 +305,32 @@ describe("role-based live notification filtering & per-user sound persistence", 
     );
     assert.ok(sheetSrc.includes('paymentProof?.status === "expired"'));
     assert.ok(sheetSrc.includes('tDetail("proofExpired")'));
+  });
+
+  it("scrubs phones, addresses, message text, tokens, and emails in web Sentry beforeSend", () => {
+    const scrubbed = scrubWebSentryEvent({
+      message: "Error loading customer +923001234567 with Bearer secret_token_abc",
+      tags: { restaurantId: "rest-1", role: "owner" },
+      user: { id: "user-1", email: "owner@demo.local", ip_address: "10.0.0.1" },
+      request: {
+        cookies: { refreshToken: "secret_cookie" },
+        headers: { authorization: "Bearer raw_jwt" },
+        data: { phone: "+923001234567", address: "Secret St 10", body: "Customer msg" },
+      },
+      extra: { phone: "+923219876543", address: "House 5", safeFlag: true },
+    });
+
+    const json = JSON.stringify(scrubbed);
+    assert.ok(!json.includes("+923001234567"));
+    assert.ok(!json.includes("+923219876543"));
+    assert.ok(!json.includes("secret_token_abc"));
+    assert.ok(!json.includes("raw_jwt"));
+    assert.ok(!json.includes("secret_cookie"));
+    assert.ok(!json.includes("owner@demo.local"));
+    assert.ok(!json.includes("Secret St 10"));
+    assert.ok(!json.includes("Customer msg"));
+    assert.deepEqual(scrubbed.tags, { restaurantId: "rest-1", role: "owner" });
+    assert.deepEqual(scrubbed.user, { id: "user-1" });
+    assert.equal((scrubbed.extra as Record<string, unknown>).safeFlag, true);
   });
 });

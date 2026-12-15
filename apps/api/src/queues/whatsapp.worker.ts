@@ -1,8 +1,11 @@
+import crypto from "crypto";
 import { Job, UnrecoverableError, Worker } from "bullmq";
 import Redis from "ioredis";
 import * as botRunner from "../bot/botRunner";
 import { normalizeBotLanguage, t } from "../bot/i18n";
 import { env } from "../config/env";
+import { runWithLogContext } from "../config/requestContext";
+import { captureExhaustedJobException } from "../config/sentry";
 import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { BotRepository, botRepository } from "../repositories/bot.repository";
 import { logger } from "../utils/logger";
@@ -216,7 +219,14 @@ export function createWhatsappWorker(
 
   const worker = new Worker<WhatsappInboundJobData>(
     queueName,
-    async (job) => processWhatsappInboundJob(job, lockRedis, options),
+    async (job) =>
+      runWithLogContext(
+        {
+          requestId: job.data.requestId ?? String(job.id ?? crypto.randomUUID()),
+          restaurantId: job.data.restaurantId,
+        },
+        () => processWhatsappInboundJob(job, lockRedis, options)
+      ),
     {
       connection: getBullMqConnectionOptions(),
       concurrency,
@@ -224,7 +234,16 @@ export function createWhatsappWorker(
   );
 
   worker.on("failed", (job, err) => {
-    void handleFailedInboundJob(job, err, lockRedis, options);
+    void runWithLogContext(
+      {
+        requestId: job?.data?.requestId ?? (job?.id ? String(job.id) : undefined),
+        restaurantId: job?.data?.restaurantId,
+      },
+      async () => {
+        captureExhaustedJobException(queueName, job, err);
+        await handleFailedInboundJob(job, err, lockRedis, options);
+      }
+    );
   });
 
   worker.on("error", (err) => {

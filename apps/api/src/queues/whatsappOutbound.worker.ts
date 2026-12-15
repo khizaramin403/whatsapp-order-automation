@@ -1,6 +1,9 @@
+import crypto from "crypto";
 import { DelayedError, Job, UnrecoverableError, Worker } from "bullmq";
 import Redis from "ioredis";
 import { env } from "../config/env";
+import { runWithLogContext } from "../config/requestContext";
+import { captureExhaustedJobException } from "../config/sentry";
 import { runWithTenantIfAbsent } from "../config/tenantContext";
 import {
   WhatsappRepository,
@@ -351,10 +354,17 @@ export function createWhatsappOutboundWorker(
   const worker = new Worker<WhatsappOutboundJobData, WhatsappSendResult>(
     queueName,
     async (job, token) =>
-      processWhatsappOutboundJob(job, token, {
-        ...deps,
-        rateLimitRedis,
-      }),
+      runWithLogContext(
+        {
+          requestId: job.data.requestId ?? String(job.id ?? crypto.randomUUID()),
+          restaurantId: job.data.restaurantId,
+        },
+        () =>
+          processWhatsappOutboundJob(job, token, {
+            ...deps,
+            rateLimitRedis,
+          })
+      ),
     {
       connection: getBullMqConnectionOptions(),
       concurrency,
@@ -366,15 +376,24 @@ export function createWhatsappOutboundWorker(
   );
 
   worker.on("failed", (job, err) => {
-    logger.error(
+    runWithLogContext(
       {
-        jobId: job?.id,
+        requestId: job?.data?.requestId ?? (job?.id ? String(job.id) : undefined),
         restaurantId: job?.data?.restaurantId,
-        customerId: job?.data?.customerId,
-        attemptsMade: job?.attemptsMade,
-        error: sanitizeErrorForLog(err),
       },
-      "WhatsApp outbound job failed"
+      () => {
+        logger.error(
+          {
+            jobId: job?.id,
+            restaurantId: job?.data?.restaurantId,
+            customerId: job?.data?.customerId,
+            attemptsMade: job?.attemptsMade,
+            error: sanitizeErrorForLog(err),
+          },
+          "WhatsApp outbound job failed"
+        );
+        captureExhaustedJobException(queueName, job, err);
+      }
     );
   });
 

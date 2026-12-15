@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { captureApiException } from "../config/sentry";
 import { AppError } from "../utils/errors";
 import { sendError } from "../utils/response";
 import { logger } from "../utils/logger";
@@ -20,6 +21,16 @@ export function errorHandler(
       logger.warn({ err, requestId, code: err.code }, err.message);
     }
 
+    if (err.statusCode >= 500) {
+      captureApiException(err, {
+        restaurantId: req.user?.restaurantId ?? undefined,
+        userId: req.user?.userId,
+        role: req.user?.role,
+        requestId,
+        source: "express",
+      });
+    }
+
     return sendError(
       res,
       err.code,
@@ -36,6 +47,14 @@ export function errorHandler(
   } else {
     logger.error({ err, requestId }, err.message || "Unhandled internal error");
   }
+
+  captureApiException(err, {
+    restaurantId: req.user?.restaurantId ?? undefined,
+    userId: req.user?.userId,
+    role: req.user?.role,
+    requestId,
+    source: "express",
+  });
 
   // Never leak internal stack traces or internal implementation details to the client
   return sendError(

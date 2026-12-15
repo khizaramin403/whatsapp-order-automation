@@ -69,4 +69,6 @@ adminRouter.patch(
   adminController.updateRestaurantStatus
 );
 
+adminRouter.post("/sentry-test", adminController.triggerSentryTestError);
+
 export default adminRouter;

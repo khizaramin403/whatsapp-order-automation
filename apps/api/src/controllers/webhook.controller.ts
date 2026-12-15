@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { captureApiException } from "../config/sentry";
 import {
   WhatsappWebhookService,
   whatsappWebhookService,
@@ -21,6 +22,13 @@ export class WebhookController {
       const verifiedChallenge = this.service.verifySubscription(mode, verifyToken, challenge);
       res.status(200).type("text/plain").send(verifiedChallenge);
     } catch (error) {
+      const requestId = (req.id as string) || (req.headers["x-request-id"] as string) || "unknown";
+      if (!(error instanceof AppError) || error.statusCode >= 500 || error.code === "BAD_REQUEST") {
+        captureApiException(error, {
+          requestId,
+          source: "webhook",
+        });
+      }
       next(error);
     }
   };
@@ -36,6 +44,13 @@ export class WebhookController {
 
       res.status(200).json({ status: "ok" });
     } catch (error) {
+      const requestId = (req.id as string) || (req.headers["x-request-id"] as string) || "unknown";
+      if (!(error instanceof AppError) || error.statusCode >= 500 || error.code === "BAD_REQUEST") {
+        captureApiException(error, {
+          requestId,
+          source: "webhook",
+        });
+      }
       next(error);
     }
   };

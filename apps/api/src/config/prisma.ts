@@ -210,6 +210,23 @@ const prismaProxy = new Proxy(extendedAppPrisma, {
  */
 export const prisma: PrismaClient = prismaProxy as unknown as PrismaClient;
 
+export async function pingDatabase(timeoutMs = 1500): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      appPool.query("SELECT 1"),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("PostgreSQL health check timeout")), timeoutMs);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function closePrisma(): Promise<void> {
   try {
     await baseAppPrisma.$disconnect();

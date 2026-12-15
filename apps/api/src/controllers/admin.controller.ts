@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from "express";
+import { captureApiException, isSentryEnabled } from "../config/sentry";
 import { adminService, AdminService } from "../services/admin.service";
 import { AppError } from "../utils/errors";
 import { sendSuccess } from "../utils/response";
@@ -62,6 +63,41 @@ export class AdminController {
       );
 
       sendSuccess(res, updated);
+    } catch (error) {
+      next(error);
+    }
+  };
+
+  triggerSentryTestError = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+  ): Promise<void> => {
+    try {
+      if (!req.user) {
+        throw AppError.unauthenticated("Authentication required");
+      }
+
+      const requestId = (req.id as string) || (req.headers["x-request-id"] as string) || "unknown";
+      const syntheticError = new Error(
+        "Sentry verification test error (scrub check phone +923001234567)"
+      );
+      const eventId = captureApiException(syntheticError, {
+        restaurantId: req.user.restaurantId ?? "system",
+        userId: req.user.userId,
+        role: req.user.role,
+        requestId,
+        source: "admin:sentry-test",
+        extra: {
+          phone: "+923001234567",
+          address: "House 12, F-7, Islamabad",
+        },
+      });
+
+      sendSuccess(res, {
+        sentryEnabled: isSentryEnabled(),
+        eventId,
+      });
     } catch (error) {
       next(error);
     }

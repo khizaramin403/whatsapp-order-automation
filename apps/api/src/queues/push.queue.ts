@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import { Queue } from "bullmq";
+import { getLogContext } from "../config/requestContext";
 import type { PushEventType } from "../push/i18n";
 import { logger } from "../utils/logger";
 import { sanitizeErrorForLog } from "../utils/mask";
@@ -13,6 +15,7 @@ export interface PushJobData {
   orderId: string;
   orderNumber: string;
   totalMinor: number;
+  requestId?: string;
 }
 
 export type PushEnqueuer = (data: PushJobData) => Promise<void>;
@@ -39,7 +42,8 @@ export function getPushQueue(): Queue<PushJobData> {
 
 export async function enqueuePushNotification(data: PushJobData): Promise<string> {
   const queue = getPushQueue();
-  const job = await queue.add(WEB_PUSH_JOB, data);
+  const requestId = data.requestId ?? getLogContext().requestId ?? crypto.randomUUID();
+  const job = await queue.add(WEB_PUSH_JOB, { ...data, requestId });
   return job.id ?? "";
 }
 

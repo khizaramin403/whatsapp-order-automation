@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import { Queue } from "bullmq";
+import { getLogContext } from "../config/requestContext";
 import { logger } from "../utils/logger";
 import { maskSensitiveText, sanitizeErrorForLog } from "../utils/mask";
 import { getBullMqConnectionOptions } from "./connection";
@@ -26,6 +28,7 @@ export type WhatsappOutboundJobData =
       previewUrl?: boolean;
       orderId?: string;
       orderEventId?: string;
+      requestId?: string;
     }
   | {
       kind: "buttons";
@@ -35,6 +38,7 @@ export type WhatsappOutboundJobData =
       buttons: ReplyButtonOption[];
       headerText?: string;
       footerText?: string;
+      requestId?: string;
     }
   | {
       kind: "list";
@@ -45,6 +49,7 @@ export type WhatsappOutboundJobData =
       sections: ListSectionOption[];
       headerText?: string;
       footerText?: string;
+      requestId?: string;
     };
 
 let outboundQueueInstance: Queue<WhatsappOutboundJobData> | null = null;
@@ -88,9 +93,14 @@ export async function enqueueOutboundMessage(
   options: EnqueueOutboundOptions = {}
 ): Promise<string> {
   const queue = getWhatsappOutboundQueue();
-  const job = await queue.add(WHATSAPP_OUTBOUND_JOB, data, {
-    ...(options.jobId ? { jobId: options.jobId } : {}),
-  });
+  const requestId = data.requestId ?? getLogContext().requestId ?? crypto.randomUUID();
+  const job = await queue.add(
+    WHATSAPP_OUTBOUND_JOB,
+    { ...data, requestId },
+    {
+      ...(options.jobId ? { jobId: options.jobId } : {}),
+    }
+  );
   return job.id ?? "";
 }
 

@@ -1,11 +1,18 @@
+import { initSentry, captureApiException, flushSentry } from "./config/sentry";
+
+initSentry();
+
 import { closePrisma, closeRedis } from "./config";
 import { createWhatsappWorker } from "./queues/whatsapp.worker";
+import { closeWhatsappQueue } from "./queues/whatsapp.queue";
 import { createWhatsappOutboundWorker } from "./queues/whatsappOutbound.worker";
+import { closeWhatsappOutboundQueue } from "./queues/whatsappOutbound.queue";
 import { createPushWorker } from "./queues/push.worker";
+import { closePushQueue } from "./queues/push.queue";
 import { createEmailWorker } from "./queues/email.worker";
-import { syncAllHotelDailySummarySchedules } from "./queues/email.queue";
+import { closeEmailQueue, syncAllHotelDailySummarySchedules } from "./queues/email.queue";
 import { createCleanupWorker } from "./queues/cleanup.worker";
-import { syncDailyCleanupSchedule } from "./queues/cleanup.queue";
+import { closeCleanupQueue, syncDailyCleanupSchedule } from "./queues/cleanup.queue";
 import { logger } from "./utils/logger";
 import { sanitizeErrorForLog } from "./utils/mask";
 
@@ -35,6 +42,7 @@ const shutdown = async (signal: string) => {
   forceTimer.unref();
 
   try {
+    // Wait for running jobs in all workers to finish before closing queues & connections
     await Promise.all([
       inboundHandle.close(),
       outboundHandle.close(),
@@ -42,12 +50,22 @@ const shutdown = async (signal: string) => {
       emailHandle.close(),
       cleanupHandle.close(),
     ]);
+    await Promise.all([
+      closeWhatsappQueue(),
+      closeWhatsappOutboundQueue(),
+      closePushQueue(),
+      closeEmailQueue(),
+      closeCleanupQueue(),
+    ]);
     await closePrisma();
     await closeRedis();
+    await flushSentry(2000);
     logger.info("Worker connections closed cleanly. Exiting.");
     process.exit(0);
   } catch (err) {
-    logger.error({ err }, "Error during worker shutdown");
+    logger.error({ error: sanitizeErrorForLog(err) }, "Error during worker shutdown");
+    captureApiException(err, { source: "worker:shutdown" });
+    await flushSentry(1000);
     process.exit(1);
   }
 };
@@ -56,4 +74,10 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("unhandledRejection", (err) => {
   logger.error({ error: sanitizeErrorForLog(err) }, "Unhandled promise rejection in worker");
+  captureApiException(err, { source: "worker:unhandledRejection" });
+});
+process.on("uncaughtException", (err) => {
+  logger.error({ error: sanitizeErrorForLog(err) }, "Uncaught exception in worker");
+  captureApiException(err, { source: "worker:uncaughtException" });
+  void flushSentry(2000).finally(() => process.exit(1));
 });

@@ -106,6 +106,13 @@ const envSchema = z
       .string()
       .url("APP_BASE_URL must be a valid URL")
       .default("http://localhost:3000"),
+
+    // Error tracking (Sentry free tier — disabled when DSN is empty)
+    SENTRY_DSN: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().url("SENTRY_DSN must be a valid URL").optional()
+    ),
+    SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.05),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {
@@ -180,9 +187,9 @@ const envSchema = z
 const parsed = envSchema.safeParse(process.env);
 
 if (!parsed.success) {
-  console.error("❌ Invalid or missing environment configuration:");
+  process.stderr.write("❌ Invalid or missing environment configuration:\n");
   for (const [key, issues] of Object.entries(parsed.error.flatten().fieldErrors)) {
-    console.error(` - ${key}: ${(issues as string[]).join(", ")}`);
+    process.stderr.write(` - ${key}: ${(issues as string[]).join(", ")}\n`);
   }
   process.exit(1);
 }

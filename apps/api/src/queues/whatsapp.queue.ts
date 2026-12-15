@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import { Queue } from "bullmq";
+import { getLogContext } from "../config/requestContext";
 import { maskSensitiveText } from "../utils/mask";
 import { getBullMqConnectionOptions } from "./connection";
 
@@ -14,6 +16,7 @@ export interface WhatsappInboundJobData {
   messageType: string;
   body: string | null;
   receivedAt: string;
+  requestId?: string;
 }
 
 export interface FailedInboundJobInspection {
@@ -49,9 +52,14 @@ export function getWhatsappQueue(): Queue<WhatsappInboundJobData> {
 
 export async function enqueueInboundMessage(data: WhatsappInboundJobData): Promise<void> {
   const queue = getWhatsappQueue();
-  await queue.add(WHATSAPP_INBOUND_JOB, data, {
-    jobId: data.messageId,
-  });
+  const requestId = data.requestId ?? getLogContext().requestId ?? crypto.randomUUID();
+  await queue.add(
+    WHATSAPP_INBOUND_JOB,
+    { ...data, requestId },
+    {
+      jobId: data.messageId,
+    }
+  );
 }
 
 /**

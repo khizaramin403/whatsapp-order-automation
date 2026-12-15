@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { Role } from "@prisma/client";
 import { env } from "../config/env";
+import { setLogContextFields } from "../config/requestContext";
 import { runWithTenant } from "../config/tenantContext";
 import { AppError } from "../utils/errors";
 import { AccessTokenPayload } from "../services/auth.service";
@@ -27,6 +28,11 @@ export function authenticate(req: Request, _res: Response, next: NextFunction): 
   try {
     const decoded = jwt.verify(token, env.JWT_SECRET) as AccessTokenPayload;
     req.user = decoded;
+    setLogContextFields({
+      userId: decoded.userId,
+      restaurantId: decoded.restaurantId ?? undefined,
+      role: decoded.role,
+    });
     next();
   } catch (error) {
     if (error instanceof jwt.TokenExpiredError) {

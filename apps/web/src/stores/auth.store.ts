@@ -1,3 +1,4 @@
+import * as Sentry from "@sentry/nextjs";
 import { create } from "zustand";
 import type { Role, SupportedLanguage } from "@app/shared";
 import { useUI } from "./ui.store";
@@ -39,6 +40,11 @@ export const useAuth = create<AuthState>()((set) => ({
   isInitialized: false,
   setAuth: (accessToken, user) => {
     useUI.getState().syncSoundForUser(user.id, user.restaurant?.sound_notifications ?? true);
+    if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+      Sentry.setTag("restaurantId", user.restaurantId ?? "system");
+      Sentry.setTag("role", user.role);
+      Sentry.setUser({ id: user.id });
+    }
     set({ accessToken, user, isInitialized: true });
   },
   setAccessToken: (accessToken) => set({ accessToken }),
@@ -51,5 +57,10 @@ export const useAuth = create<AuthState>()((set) => ({
       user: state.user ? { ...state.user, must_change_password } : null,
     })),
   setInitialized: (isInitialized) => set({ isInitialized }),
-  clearAuth: () => set({ accessToken: null, user: null, isInitialized: true }),
+  clearAuth: () => {
+    if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+      Sentry.setUser(null);
+    }
+    set({ accessToken: null, user: null, isInitialized: true });
+  },
 }));
