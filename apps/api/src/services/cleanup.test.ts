@@ -10,7 +10,8 @@ import { OrderStatus, OrderType, PaymentMethod, PaymentStatus, Role } from "@pri
 import type { Queue } from "bullmq";
 import app from "../app";
 import { env } from "../config/env";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
+import { runWithTenant } from "../config/tenantContext";
 import { loadRetentionConfig, RETENTION_DEFAULTS } from "../config/retention";
 import { LocalStorageProvider } from "../storage/localStorageProvider";
 import { CleanupService } from "./cleanup.service";
@@ -420,13 +421,15 @@ describe("Step 6.3: Retention Cleanup Jobs, Dry-Run, Batching & Expired Payment 
       const msg = await prisma.message.findUnique({ where: { wa_message_id: oldWa } });
       expect(msg).not.toBeNull();
       expect(msg?.body).toBeNull();
-      const dupCheck = await whatsappRepository.createInboundMessageIfNotExists({
-        restaurantId: HOTEL_ID,
-        customerId: CUST_ID,
-        waMessageId: oldWa,
-        type: "text",
-        body: "replay",
-      });
+      const dupCheck = await runWithTenant(HOTEL_ID, () =>
+        whatsappRepository.createInboundMessageIfNotExists({
+          restaurantId: HOTEL_ID,
+          customerId: CUST_ID,
+          waMessageId: oldWa,
+          type: "text",
+          body: "replay",
+        })
+      );
       expect(dupCheck.created).toBe(false);
     }
     expect(
@@ -523,13 +526,15 @@ describe("Step 6.3: Retention Cleanup Jobs, Dry-Run, Batching & Expired Payment 
 
   it("tracks push delivery failures in push_subscriptions and registers daily BullMQ scheduler", async () => {
     const endpoint = `https://push.test/fail-track-${crypto.randomUUID()}`;
-    const saved = await pushRepository.upsertSubscription({
-      restaurantId: HOTEL_ID,
-      userId: OWNER_ID,
-      endpoint,
-      keys: { p256dh: "pk", auth: "ak" },
-      pushEnabled: true,
-    });
+    const saved = await runWithTenant(HOTEL_ID, () =>
+      pushRepository.upsertSubscription({
+        restaurantId: HOTEL_ID,
+        userId: OWNER_ID,
+        endpoint,
+        keys: { p256dh: "pk", auth: "ak" },
+        pushEnabled: true,
+      })
+    );
 
     // Simulate 2 permanent 400 delivery failures -> failure_count becomes 2
     const failingClient = {

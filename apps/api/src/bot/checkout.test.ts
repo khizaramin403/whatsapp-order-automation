@@ -4,7 +4,7 @@ import os from "os";
 import path from "path";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { OrderStatus, PaymentMethod, PaymentStatus } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { LocalStorageProvider } from "../storage/localStorageProvider";
 import type {
   DownloadMediaInput,

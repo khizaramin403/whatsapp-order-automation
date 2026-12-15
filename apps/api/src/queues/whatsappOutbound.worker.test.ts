@@ -3,7 +3,8 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vites
 import { Queue } from "bullmq";
 import Redis from "ioredis";
 import { env } from "../config/env";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
+import { runWithTenant } from "../config/tenantContext";
 import { logger } from "../utils/logger";
 import { IWhatsappClient } from "../whatsapp/client.interface";
 import {
@@ -105,10 +106,12 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
 
   it("records last_inbound_at on customer upsert and sends outbound text saving it to messages", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
-    const customer = await whatsappRepository.upsertCustomerByPhone(
-      ISOLATED_HOTEL_ID,
-      phone,
-      "Outbound Happy Customer"
+    const customer = await runWithTenant(ISOLATED_HOTEL_ID, () =>
+      whatsappRepository.upsertCustomerByPhone(
+        ISOLATED_HOTEL_ID,
+        phone,
+        "Outbound Happy Customer"
+      )
     );
     createdCustomerIds.push(customer.id);
     expect(customer.last_inbound_at).toBeInstanceOf(Date);
@@ -179,12 +182,14 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
   it("refuses outbound message when 24h window is closed and stores nothing", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
     const closedDate = new Date(Date.now() - 25 * 60 * 60 * 1000);
-    const customer = await whatsappRepository.upsertCustomerByPhone(
-      ISOLATED_HOTEL_ID,
-      phone,
-      "Closed Window Customer",
-      "en",
-      closedDate
+    const customer = await runWithTenant(ISOLATED_HOTEL_ID, () =>
+      whatsappRepository.upsertCustomerByPhone(
+        ISOLATED_HOTEL_ID,
+        phone,
+        "Closed Window Customer",
+        "en",
+        closedDate
+      )
     );
     createdCustomerIds.push(customer.id);
 
@@ -232,10 +237,12 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
 
   it("retries on 5xx temporary error with backoff and succeeds on next attempt", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
-    const customer = await whatsappRepository.upsertCustomerByPhone(
-      ISOLATED_HOTEL_ID,
-      phone,
-      "Retry Customer"
+    const customer = await runWithTenant(ISOLATED_HOTEL_ID, () =>
+      whatsappRepository.upsertCustomerByPhone(
+        ISOLATED_HOTEL_ID,
+        phone,
+        "Retry Customer"
+      )
     );
     createdCustomerIds.push(customer.id);
 
@@ -296,10 +303,12 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
 
   it("stops retrying immediately on invalid/expired token and logs clear error without exposing token", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
-    const customer = await whatsappRepository.upsertCustomerByPhone(
-      ISOLATED_HOTEL_ID,
-      phone,
-      "Bad Token Customer"
+    const customer = await runWithTenant(ISOLATED_HOTEL_ID, () =>
+      whatsappRepository.upsertCustomerByPhone(
+        ISOLATED_HOTEL_ID,
+        phone,
+        "Bad Token Customer"
+      )
     );
     createdCustomerIds.push(customer.id);
 
@@ -362,10 +371,12 @@ describe("WhatsApp Outbound Queue, Worker, 24h Window & Retries", () => {
 
   it("stops retrying immediately on permanent invalid recipient error", async () => {
     const phone = `+92300${Math.floor(1000000 + Math.random() * 8999999)}`;
-    const customer = await whatsappRepository.upsertCustomerByPhone(
-      ISOLATED_HOTEL_ID,
-      phone,
-      "Bad Recipient Customer"
+    const customer = await runWithTenant(ISOLATED_HOTEL_ID, () =>
+      whatsappRepository.upsertCustomerByPhone(
+        ISOLATED_HOTEL_ID,
+        phone,
+        "Bad Recipient Customer"
+      )
     );
     createdCustomerIds.push(customer.id);
 

@@ -152,6 +152,24 @@ describe("Step 6.1 Unit Tests (AdminService, AuthService, Bot deactivation)", ()
           is_active: false,
         },
       })),
+      findByIdForSystemAuth: vi.fn(async () => ({
+        id: "u-1",
+        restaurant_id: "r-1",
+        name: "Owner",
+        email: "owner@inactive.test",
+        password_hash: hash,
+        role: Role.owner,
+        language: "en",
+        avatar_key: null,
+        is_active: true,
+        must_change_password: false,
+        restaurant: {
+          id: "r-1",
+          name: "Inactive Hotel",
+          sound_notifications: true,
+          is_active: false,
+        },
+      })),
     } as unknown as UserRepository;
 
     const fakeTokenRepo = {

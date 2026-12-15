@@ -5,7 +5,7 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import { OrderStatus, OrderType, PaymentMethod, PaymentStatus, Role } from "@prisma/client";
 import app from "../app";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { env } from "../config/env";
 import { DEFAULT_HEARTBEAT_INTERVAL_MS, eventHub } from "../events/eventHub";
 import { RedisEventPublisher } from "../events/eventPublisher";

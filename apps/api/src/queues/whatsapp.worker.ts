@@ -3,6 +3,7 @@ import Redis from "ioredis";
 import * as botRunner from "../bot/botRunner";
 import { normalizeBotLanguage, t } from "../bot/i18n";
 import { env } from "../config/env";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { BotRepository, botRepository } from "../repositories/bot.repository";
 import { logger } from "../utils/logger";
 import { maskPhone, sanitizeErrorForLog } from "../utils/mask";
@@ -74,8 +75,9 @@ export async function sendTemporaryFailureApology(
   const enqueueOutbound = deps.enqueueOutbound ?? enqueueOutboundMessage;
   const { restaurantId, customerId, messageId, waMessageId } = jobData;
 
-  try {
-    const dedupeKey = `wa:bot:apology:${restaurantId}:${messageId}`;
+  return runWithTenantIfAbsent(restaurantId, async () => {
+    try {
+      const dedupeKey = `wa:bot:apology:${restaurantId}:${messageId}`;
     const acquired = await lockRedis.set(dedupeKey, "1", "EX", 86_400, "NX");
     if (acquired !== "OK") {
       return false;
@@ -125,18 +127,19 @@ export async function sendTemporaryFailureApology(
     );
     return true;
   } catch (err) {
-    logger.error(
-      {
-        restaurantId,
-        customerId,
-        messageId,
-        waMessageId,
-        error: sanitizeErrorForLog(err),
-      },
-      "Failed while attempting to send temporary-failure apology (non-fatal)"
-    );
-    return false;
-  }
+      logger.error(
+        {
+          restaurantId,
+          customerId,
+          messageId,
+          waMessageId,
+          error: sanitizeErrorForLog(err),
+        },
+        "Failed while attempting to send temporary-failure apology (non-fatal)"
+      );
+      return false;
+    }
+  });
 }
 
 export async function handleFailedInboundJob(

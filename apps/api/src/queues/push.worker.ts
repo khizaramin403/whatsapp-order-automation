@@ -1,4 +1,5 @@
 import { Job, Worker } from "bullmq";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { buildPushNotificationPayload } from "../push/i18n";
 import { IPushClient, webPushClient } from "../push/pushClient";
 import { pushRepository, PushRepository } from "../repositories/push.repository";
@@ -19,6 +20,13 @@ export interface ProcessPushResult {
 }
 
 export async function processPushJob(
+  data: PushJobData,
+  deps: ProcessPushDeps = {}
+): Promise<ProcessPushResult> {
+  return runWithTenantIfAbsent(data.restaurantId, () => executePushJob(data, deps));
+}
+
+async function executePushJob(
   data: PushJobData,
   deps: ProcessPushDeps = {}
 ): Promise<ProcessPushResult> {

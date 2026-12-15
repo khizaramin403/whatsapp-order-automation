@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll } from "vitest";
 import request from "supertest";
 import jwt from "jsonwebtoken";
 import app from "../app";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { env } from "../config/env";
 import { Role } from "@prisma/client";
 import { CacheService } from "../services/cache.service";

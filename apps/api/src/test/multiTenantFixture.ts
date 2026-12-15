@@ -1,7 +1,7 @@
 import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import { Role, OrderStatus, OrderType, PaymentMethod, PaymentStatus } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { env } from "../config/env";
 
 export const FIXTURE_HOTEL_A = {

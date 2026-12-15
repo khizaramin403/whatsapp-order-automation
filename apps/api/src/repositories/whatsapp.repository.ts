@@ -1,5 +1,5 @@
 import { Customer, Message, Prisma } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { prisma, systemPrisma } from "../config/prisma";
 import { AppError } from "../utils/errors";
 
 export interface RestaurantByPhoneResult {
@@ -66,7 +66,7 @@ export class WhatsappRepository {
       return null;
     }
 
-    return prisma.restaurantWhatsapp.findUnique({
+    return systemPrisma.restaurantWhatsapp.findUnique({
       where: { phone_number_id: phoneNumberId },
       select: {
         id: true,
@@ -113,7 +113,7 @@ export class WhatsappRepository {
   }) {
     this.assertRestaurantId(input.restaurantId);
 
-    const restaurant = await prisma.restaurant.findUnique({
+    const restaurant = await systemPrisma.restaurant.findUnique({
       where: { id: input.restaurantId },
       select: { id: true },
     });
@@ -121,7 +121,7 @@ export class WhatsappRepository {
       throw AppError.notFound(`Restaurant not found: ${input.restaurantId}`);
     }
 
-    const existingWithPhone = await prisma.restaurantWhatsapp.findUnique({
+    const existingWithPhone = await systemPrisma.restaurantWhatsapp.findUnique({
       where: { phone_number_id: input.phoneNumberId },
       select: { restaurant_id: true },
     });
@@ -132,7 +132,7 @@ export class WhatsappRepository {
     }
 
     try {
-      return await prisma.restaurantWhatsapp.upsert({
+      return await systemPrisma.restaurantWhatsapp.upsert({
         where: { restaurant_id: input.restaurantId },
         create: {
           restaurant_id: input.restaurantId,

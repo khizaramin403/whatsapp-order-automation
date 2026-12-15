@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import { Role } from "@prisma/client";
 import { env } from "../config/env";
+import { runWithTenant } from "../config/tenantContext";
 import { AppError } from "../utils/errors";
 import { AccessTokenPayload } from "../services/auth.service";
 
@@ -72,5 +73,7 @@ export function tenant(req: Request, _res: Response, next: NextFunction): void {
   }
 
   req.restaurantId = req.user.restaurantId;
-  next();
+  runWithTenant(req.user.restaurantId, () => {
+    next();
+  });
 }

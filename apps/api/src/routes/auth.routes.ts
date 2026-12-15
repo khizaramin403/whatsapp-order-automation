@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { authController } from "../controllers/auth.controller";
-import { authenticate } from "../middleware/auth";
+import { authenticate, tenant } from "../middleware/auth";
 import { validate } from "../middleware/validate";
 import { loginLimiter, dashboardLimiter } from "../middleware/rateLimiter";
 
@@ -29,10 +29,11 @@ export const authRouter = Router();
 authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), authController.login);
 authRouter.post("/refresh", authController.refresh);
 authRouter.post("/logout", authController.logout);
-authRouter.get("/me", authenticate, dashboardLimiter, authController.me);
+authRouter.get("/me", authenticate, tenant, dashboardLimiter, authController.me);
 authRouter.patch(
   "/me",
   authenticate,
+  tenant,
   dashboardLimiter,
   validate({ body: languageSchema }),
   authController.updateLanguage
@@ -40,6 +41,7 @@ authRouter.patch(
 authRouter.post(
   "/change-password",
   authenticate,
+  tenant,
   dashboardLimiter,
   validate({ body: changePasswordSchema }),
   authController.changePassword

@@ -3,7 +3,7 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import { OrderType, PaymentMethod, Role } from "@prisma/client";
 import app from "../app";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { env } from "../config/env";
 import { buildPushNotificationPayload } from "../push/i18n";
 import type { IPushClient, PushSubscriptionTarget } from "../push/pushClient";

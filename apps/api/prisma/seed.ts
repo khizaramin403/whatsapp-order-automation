@@ -14,6 +14,7 @@ import bcrypt from "bcrypt";
 dotenv.config();
 
 const connectionString =
+  process.env.DATABASE_MIGRATE_URL ||
   process.env.DATABASE_URL ||
   "postgresql://postgres:postgres@localhost:5432/whatsapp_orders?schema=public";
 const pool = new pg.Pool({ connectionString });

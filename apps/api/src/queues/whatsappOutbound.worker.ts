@@ -1,6 +1,7 @@
 import { DelayedError, Job, UnrecoverableError, Worker } from "bullmq";
 import Redis from "ioredis";
 import { env } from "../config/env";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import {
   WhatsappRepository,
   whatsappRepository,
@@ -305,17 +306,19 @@ export async function processWhatsappOutboundJob(
   token?: string,
   deps: ProcessOutboundDeps = {}
 ): Promise<WhatsappSendResult> {
-  const lockClient = deps.lockRedis ?? deps.rateLimitRedis;
-  if (lockClient) {
-    return withConversationLock(
-      lockClient,
-      job.data.restaurantId,
-      job.data.customerId,
-      () => executeOutboundJob(job, token, deps),
-      { keyPrefix: "wa:out:lock" }
-    );
-  }
-  return executeOutboundJob(job, token, deps);
+  return runWithTenantIfAbsent(job.data.restaurantId, () => {
+    const lockClient = deps.lockRedis ?? deps.rateLimitRedis;
+    if (lockClient) {
+      return withConversationLock(
+        lockClient,
+        job.data.restaurantId,
+        job.data.customerId,
+        () => executeOutboundJob(job, token, deps),
+        { keyPrefix: "wa:out:lock" }
+      );
+    }
+    return executeOutboundJob(job, token, deps);
+  });
 }
 
 export interface WhatsappOutboundWorkerHandle {

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import request from "supertest";
 import app from "../app";
 import { env } from "../config/env";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { signWhatsappPayload } from "../whatsapp/signature";
 import * as whatsappQueue from "../queues/whatsapp.queue";
 import { FIXTURE_HOTEL_A, FIXTURE_HOTEL_B } from "../test/multiTenantFixture";

@@ -44,9 +44,13 @@ Verify that both containers are healthy:
 ```powershell
 docker compose ps
 ```
+> **Database roles (Row Level Security):** The app connects using `DATABASE_URL` (`whatsapp_app`, a non-owner `NOBYPASSRLS` role) while migrations, seeds, and explicit system jobs use `DATABASE_MIGRATE_URL` (`postgres`, the table owner). Fresh Docker volumes run `docker/postgres/init-roles.sql` automatically; if you created the Docker volume before Step 6.5, apply it once:
+> ```powershell
+> Get-Content docker/postgres/init-roles.sql | docker exec -i whatsapp_postgres psql -U postgres -d whatsapp_orders
+> ```
 
 ### 4. Run Initial Database Migrations & Seed
-Apply the Prisma migration to PostgreSQL:
+Apply the Prisma migrations to PostgreSQL (uses `DATABASE_MIGRATE_URL`):
 ```powershell
 pnpm --filter @app/api prisma:migrate
 ```

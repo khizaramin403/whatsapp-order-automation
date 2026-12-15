@@ -1,5 +1,5 @@
 import { Prisma, Role } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { AppError } from "../utils/errors";
 
 export const DEFAULT_OPEN_HOURS = {

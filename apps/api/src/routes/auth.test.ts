@@ -4,7 +4,7 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
 import app from "../app";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { env } from "../config/env";
 import { Role } from "@prisma/client";
 import { authenticate, requireRole, tenant } from "../middleware/auth";

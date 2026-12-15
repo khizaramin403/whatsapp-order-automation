@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { env } from "../config/env";
+import { runWithTenant } from "../config/tenantContext";
 import {
   whatsappRepository,
   WhatsappRepository,
@@ -105,45 +106,47 @@ export class WhatsappWebhookService {
 
       const restaurantId = whatsappConfig.restaurant_id;
 
-      const customer = await this.repository.upsertCustomerByPhone(
-        restaurantId,
-        inbound.fromPhone,
-        inbound.customerName,
-        whatsappConfig.restaurant.default_language
-      );
-
-      const insertResult = await this.repository.createInboundMessageIfNotExists({
-        restaurantId,
-        customerId: customer.id,
-        waMessageId: inbound.waMessageId,
-        type: inbound.type,
-        body: inbound.body,
-      });
-
-      if (!insertResult.created || !insertResult.message) {
-        logger.debug(
-          {
-            restaurantId,
-            waMessageId: inbound.waMessageId,
-          },
-          "Duplicate WhatsApp message ignored"
+      await runWithTenant(restaurantId, async () => {
+        const customer = await this.repository.upsertCustomerByPhone(
+          restaurantId,
+          inbound.fromPhone,
+          inbound.customerName,
+          whatsappConfig.restaurant.default_language
         );
-        duplicates += 1;
-        continue;
-      }
 
-      await whatsappQueue.enqueueInboundMessage({
-        restaurantId,
-        customerId: customer.id,
-        messageId: insertResult.message.id,
-        waMessageId: inbound.waMessageId,
-        phoneNumberId: inbound.phoneNumberId,
-        messageType: inbound.type,
-        body: inbound.body,
-        receivedAt: insertResult.message.created_at.toISOString(),
+        const insertResult = await this.repository.createInboundMessageIfNotExists({
+          restaurantId,
+          customerId: customer.id,
+          waMessageId: inbound.waMessageId,
+          type: inbound.type,
+          body: inbound.body,
+        });
+
+        if (!insertResult.created || !insertResult.message) {
+          logger.debug(
+            {
+              restaurantId,
+              waMessageId: inbound.waMessageId,
+            },
+            "Duplicate WhatsApp message ignored"
+          );
+          duplicates += 1;
+          return;
+        }
+
+        await whatsappQueue.enqueueInboundMessage({
+          restaurantId,
+          customerId: customer.id,
+          messageId: insertResult.message.id,
+          waMessageId: inbound.waMessageId,
+          phoneNumberId: inbound.phoneNumberId,
+          messageType: inbound.type,
+          body: inbound.body,
+          receivedAt: insertResult.message.created_at.toISOString(),
+        });
+
+        processed += 1;
       });
-
-      processed += 1;
     }
 
     let echoesProcessed = 0;
@@ -169,47 +172,49 @@ export class WhatsappWebhookService {
       }
 
       const restaurantId = whatsappConfig.restaurant_id;
-      const customer = await this.repository.upsertCustomerForEcho(
-        restaurantId,
-        echo.toPhone,
-        echo.customerName,
-        whatsappConfig.restaurant.default_language
-      );
-
-      const insertResult = await this.repository.createEchoMessageIfNotExists({
-        restaurantId,
-        customerId: customer.id,
-        waMessageId: echo.waMessageId,
-        type: echo.type,
-        body: echo.body,
-      });
-
-      if (!insertResult.created) {
-        logger.debug(
-          {
-            restaurantId,
-            waMessageId: echo.waMessageId,
-          },
-          "Duplicate WhatsApp echo ignored"
+      await runWithTenant(restaurantId, async () => {
+        const customer = await this.repository.upsertCustomerForEcho(
+          restaurantId,
+          echo.toPhone,
+          echo.customerName,
+          whatsappConfig.restaurant.default_language
         );
-        duplicates += 1;
-        continue;
-      }
 
-      const humanUntil = new Date(Date.now() + BOT_LIMITS.HUMAN_HANDOFF_DURATION_MS);
-      await this.botRepo.setHumanTakeover(restaurantId, customer.id, humanUntil);
-
-      logger.info(
-        {
+        const insertResult = await this.repository.createEchoMessageIfNotExists({
           restaurantId,
           customerId: customer.id,
-          to: maskPhone(echo.toPhone),
-          humanUntil: humanUntil.toISOString(),
-        },
-        "Coexistence echo received; conversation paused for human takeover"
-      );
+          waMessageId: echo.waMessageId,
+          type: echo.type,
+          body: echo.body,
+        });
 
-      echoesProcessed += 1;
+        if (!insertResult.created) {
+          logger.debug(
+            {
+              restaurantId,
+              waMessageId: echo.waMessageId,
+            },
+            "Duplicate WhatsApp echo ignored"
+          );
+          duplicates += 1;
+          return;
+        }
+
+        const humanUntil = new Date(Date.now() + BOT_LIMITS.HUMAN_HANDOFF_DURATION_MS);
+        await this.botRepo.setHumanTakeover(restaurantId, customer.id, humanUntil);
+
+        logger.info(
+          {
+            restaurantId,
+            customerId: customer.id,
+            to: maskPhone(echo.toPhone),
+            humanUntil: humanUntil.toISOString(),
+          },
+          "Coexistence echo received; conversation paused for human takeover"
+        );
+
+        echoesProcessed += 1;
+      });
     }
 
     return {

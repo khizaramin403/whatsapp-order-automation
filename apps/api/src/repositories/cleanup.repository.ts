@@ -1,5 +1,5 @@
 import { OrderStatus, Prisma } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { storageProvider } from "../storage/localStorageProvider";
 import type { IStorageProvider } from "../storage/storageProvider";
 

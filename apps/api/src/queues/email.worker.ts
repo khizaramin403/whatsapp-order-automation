@@ -1,5 +1,6 @@
 import { Job, UnrecoverableError, Worker } from "bullmq";
 import { env } from "../config/env";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import {
   IMailClient,
   isPermanentSmtpError,
@@ -95,28 +96,81 @@ export async function processEmailJob(
   }
 
   if (data.kind === "new-order") {
-    const ctx = await repository.getNewOrderEmailContext(data.restaurantId, data.orderId);
-    if (!ctx) {
+    return runWithTenantIfAbsent(data.restaurantId, async () => {
+      const ctx = await repository.getNewOrderEmailContext(data.restaurantId, data.orderId);
+      if (!ctx) {
+        return { sent: false, skippedReason: "not_found" };
+      }
+
+      if (!ctx.restaurant.emailNotifications || !ctx.owner.emailOnNewOrder) {
+        return { sent: false, skippedReason: "disabled" };
+      }
+
+      const toAddress = ctx.restaurant.notificationEmail?.trim() || ctx.owner.email;
+      const rendered = renderNewOrderEmail({
+        language: ctx.owner.language || ctx.restaurant.defaultLanguage,
+        hotelName: ctx.restaurant.name,
+        currency: ctx.restaurant.currency,
+        orderId: ctx.order.id,
+        orderNumber: ctx.order.number,
+        customerName: ctx.order.customerName,
+        orderType: ctx.order.type,
+        paymentMethod: ctx.order.paymentMethod,
+        screenshotReceived: ctx.order.screenshotReceived,
+        totalMinor: ctx.order.total,
+        items: ctx.order.items,
+        appBaseUrl,
+      });
+
+      await sendWithRetryClassification(
+        mailer,
+        {
+          to: toAddress,
+          subject: rendered.subject,
+          html: rendered.html,
+          text: rendered.text,
+        },
+        {
+          restaurantId: data.restaurantId,
+          kind: data.kind,
+          orderId: data.orderId,
+        }
+      );
+
+      return { sent: true };
+    });
+  }
+
+  // daily-summary
+  return runWithTenantIfAbsent(data.restaurantId, async () => {
+    const summaryCtx = await repository.getDailySummaryContext(data.restaurantId, data.dateKey);
+    if (!summaryCtx) {
       return { sent: false, skippedReason: "not_found" };
     }
 
-    if (!ctx.restaurant.emailNotifications || !ctx.owner.emailOnNewOrder) {
+    if (!summaryCtx.restaurant.dailySummaryEmail || !summaryCtx.owner.dailySummary) {
       return { sent: false, skippedReason: "disabled" };
     }
 
-    const toAddress = ctx.restaurant.notificationEmail?.trim() || ctx.owner.email;
-    const rendered = renderNewOrderEmail({
-      language: ctx.owner.language || ctx.restaurant.defaultLanguage,
-      hotelName: ctx.restaurant.name,
-      currency: ctx.restaurant.currency,
-      orderId: ctx.order.id,
-      orderNumber: ctx.order.number,
-      customerName: ctx.order.customerName,
-      orderType: ctx.order.type,
-      paymentMethod: ctx.order.paymentMethod,
-      screenshotReceived: ctx.order.screenshotReceived,
-      totalMinor: ctx.order.total,
-      items: ctx.order.items,
+    if (summaryCtx.totalOrdersAll === 0) {
+      return { sent: false, skippedReason: "no_orders" };
+    }
+
+    const toAddress = summaryCtx.restaurant.notificationEmail?.trim() || summaryCtx.owner.email;
+    const rendered = renderDailySummaryEmail({
+      language: summaryCtx.owner.language || summaryCtx.restaurant.defaultLanguage,
+      hotelName: summaryCtx.restaurant.name,
+      currency: summaryCtx.restaurant.currency,
+      dateKey: data.dateKey,
+      ordersCount: summaryCtx.ordersCount,
+      totalSalesMinor: summaryCtx.totalSalesMinor,
+      averageOrderValueMinor: summaryCtx.averageOrderValueMinor,
+      codCount: summaryCtx.codCount,
+      codSalesMinor: summaryCtx.codSalesMinor,
+      onlineCount: summaryCtx.onlineCount,
+      onlineSalesMinor: summaryCtx.onlineSalesMinor,
+      cancelledOrRejectedCount: summaryCtx.cancelledOrRejectedCount,
+      topItems: summaryCtx.topItems,
       appBaseUrl,
     });
 
@@ -131,61 +185,12 @@ export async function processEmailJob(
       {
         restaurantId: data.restaurantId,
         kind: data.kind,
-        orderId: data.orderId,
+        dateKey: data.dateKey,
       }
     );
 
     return { sent: true };
-  }
-
-  // daily-summary
-  const summaryCtx = await repository.getDailySummaryContext(data.restaurantId, data.dateKey);
-  if (!summaryCtx) {
-    return { sent: false, skippedReason: "not_found" };
-  }
-
-  if (!summaryCtx.restaurant.dailySummaryEmail || !summaryCtx.owner.dailySummary) {
-    return { sent: false, skippedReason: "disabled" };
-  }
-
-  if (summaryCtx.totalOrdersAll === 0) {
-    return { sent: false, skippedReason: "no_orders" };
-  }
-
-  const toAddress = summaryCtx.restaurant.notificationEmail?.trim() || summaryCtx.owner.email;
-  const rendered = renderDailySummaryEmail({
-    language: summaryCtx.owner.language || summaryCtx.restaurant.defaultLanguage,
-    hotelName: summaryCtx.restaurant.name,
-    currency: summaryCtx.restaurant.currency,
-    dateKey: data.dateKey,
-    ordersCount: summaryCtx.ordersCount,
-    totalSalesMinor: summaryCtx.totalSalesMinor,
-    averageOrderValueMinor: summaryCtx.averageOrderValueMinor,
-    codCount: summaryCtx.codCount,
-    codSalesMinor: summaryCtx.codSalesMinor,
-    onlineCount: summaryCtx.onlineCount,
-    onlineSalesMinor: summaryCtx.onlineSalesMinor,
-    cancelledOrRejectedCount: summaryCtx.cancelledOrRejectedCount,
-    topItems: summaryCtx.topItems,
-    appBaseUrl,
   });
-
-  await sendWithRetryClassification(
-    mailer,
-    {
-      to: toAddress,
-      subject: rendered.subject,
-      html: rendered.html,
-      text: rendered.text,
-    },
-    {
-      restaurantId: data.restaurantId,
-      kind: data.kind,
-      dateKey: data.dateKey,
-    }
-  );
-
-  return { sent: true };
 }
 
 export function createEmailWorker(concurrency = 5): Worker<EmailJobData> {

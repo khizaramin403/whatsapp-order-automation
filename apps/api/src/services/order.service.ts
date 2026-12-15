@@ -17,6 +17,7 @@ import {
   OrderWithRelations,
 } from "../repositories/order.repository";
 import { AppError } from "../utils/errors";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { AccessTokenPayload } from "./auth.service";
 import { parsePagination, buildPaginationMeta, PaginationMeta } from "../utils/pagination";
 import { storageProvider } from "../storage/localStorageProvider";
@@ -342,25 +343,27 @@ export class OrderService {
       throw AppError.badRequest("Order must contain at least one item");
     }
 
-    const created = await this.orderRepo.createOrderFromMenuItems(restaurantId, input);
+    return runWithTenantIfAbsent(restaurantId, async () => {
+      const created = await this.orderRepo.createOrderFromMenuItems(restaurantId, input);
 
-    await this.publisher.publishOrderEvent({
-      type: "order.created",
-      order: created,
-      statusChanged: true,
+      await this.publisher.publishOrderEvent({
+        type: "order.created",
+        order: created,
+        statusChanged: true,
+      });
+
+      await this.pushEnqueuer({
+        type: "order.created",
+        restaurantId: created.restaurant_id,
+        orderId: created.id,
+        orderNumber: created.number,
+        totalMinor: created.total,
+      });
+
+      await this.emailEnqueuer(created.restaurant_id, created.id);
+
+      return created;
     });
-
-    await this.pushEnqueuer({
-      type: "order.created",
-      restaurantId: created.restaurant_id,
-      orderId: created.id,
-      orderNumber: created.number,
-      totalMinor: created.total,
-    });
-
-    await this.emailEnqueuer(created.restaurant_id, created.id);
-
-    return created;
   }
 
   /**
@@ -376,34 +379,36 @@ export class OrderService {
       throw AppError.forbidden("Only owner and manager can view payment proofs");
     }
 
-    const order = await this.orderRepo.findById(restaurantId, orderId);
-    if (!order) {
-      throw AppError.notFound("Order not found");
-    }
+    return runWithTenantIfAbsent(restaurantId, async () => {
+      const order = await this.orderRepo.findById(restaurantId, orderId);
+      if (!order) {
+        throw AppError.notFound("Order not found");
+      }
 
-    const proof = order.payment_proofs?.[0];
-    if (!proof) {
-      throw AppError.notFound("Payment proof not found for this order");
-    }
+      const proof = order.payment_proofs?.[0];
+      if (!proof) {
+        throw AppError.notFound("Payment proof not found for this order");
+      }
 
-    if (proof.status === "expired") {
-      throw new AppError(
-        "Payment proof has expired",
-        410,
-        "PAYMENT_PROOF_EXPIRED",
-        { expired_at: proof.expired_at ?? null }
-      );
-    }
+      if (proof.status === "expired") {
+        throw new AppError(
+          "Payment proof has expired",
+          410,
+          "PAYMENT_PROOF_EXPIRED",
+          { expired_at: proof.expired_at ?? null }
+        );
+      }
 
-    const file = await this.storage.getPaymentProof({
-      restaurantId,
-      storageKey: proof.storage_key,
+      const file = await this.storage.getPaymentProof({
+        restaurantId,
+        storageKey: proof.storage_key,
+      });
+      if (!file) {
+        throw AppError.notFound("Payment proof file not found");
+      }
+
+      return file;
     });
-    if (!file) {
-      throw AppError.notFound("Payment proof file not found");
-    }
-
-    return file;
   }
 
   /**
@@ -415,29 +420,31 @@ export class OrderService {
     orderId: string,
     storageKey: string
   ): Promise<OrderWithRelations> {
-    const { order: updated, proofId } = await this.orderRepo.attachReuploadedPaymentProof(
-      restaurantId,
-      orderId,
-      storageKey
-    );
+    return runWithTenantIfAbsent(restaurantId, async () => {
+      const { order: updated, proofId } = await this.orderRepo.attachReuploadedPaymentProof(
+        restaurantId,
+        orderId,
+        storageKey
+      );
 
-    await this.publisher.publishOrderEvent({
-      type: "payment_proof.received",
-      order: updated,
-      statusChanged: false,
+      await this.publisher.publishOrderEvent({
+        type: "payment_proof.received",
+        order: updated,
+        statusChanged: false,
+      });
+
+      await this.pushEnqueuer({
+        type: "payment_proof.received",
+        restaurantId: updated.restaurant_id,
+        orderId: updated.id,
+        orderNumber: updated.number,
+        totalMinor: updated.total,
+      });
+
+      await this.emailEnqueuer(updated.restaurant_id, updated.id, proofId);
+
+      return updated;
     });
-
-    await this.pushEnqueuer({
-      type: "payment_proof.received",
-      restaurantId: updated.restaurant_id,
-      orderId: updated.id,
-      orderNumber: updated.number,
-      totalMinor: updated.total,
-    });
-
-    await this.emailEnqueuer(updated.restaurant_id, updated.id, proofId);
-
-    return updated;
   }
 
   /**
@@ -447,33 +454,35 @@ export class OrderService {
     restaurantId: string,
     orderId: string
   ): Promise<{ cancelled: boolean; order: OrderWithRelations }> {
-    const order = await this.orderRepo.findById(restaurantId, orderId);
-    if (!order) {
-      throw AppError.notFound("Order not found");
-    }
-
-    if (order.status !== OrderStatus.PENDING) {
-      return { cancelled: false, order };
-    }
-
-    const { order: updated } = await this.orderRepo.updateStatus(
-      restaurantId,
-      orderId,
-      OrderStatus.CANCELLED,
-      {
-        byUserId: null,
-        note: "Cancelled by customer via WhatsApp",
+    return runWithTenantIfAbsent(restaurantId, async () => {
+      const order = await this.orderRepo.findById(restaurantId, orderId);
+      if (!order) {
+        throw AppError.notFound("Order not found");
       }
-    );
 
-    await this.publisher.publishOrderEvent({
-      type: "order.updated",
-      order: updated,
-      previousStatus: order.status,
-      statusChanged: true,
+      if (order.status !== OrderStatus.PENDING) {
+        return { cancelled: false, order };
+      }
+
+      const { order: updated } = await this.orderRepo.updateStatus(
+        restaurantId,
+        orderId,
+        OrderStatus.CANCELLED,
+        {
+          byUserId: null,
+          note: "Cancelled by customer via WhatsApp",
+        }
+      );
+
+      await this.publisher.publishOrderEvent({
+        type: "order.updated",
+        order: updated,
+        previousStatus: order.status,
+        statusChanged: true,
+      });
+
+      return { cancelled: true, order: updated };
     });
-
-    return { cancelled: true, order: updated };
   }
 }
 

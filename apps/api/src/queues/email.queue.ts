@@ -1,4 +1,5 @@
 import { Queue } from "bullmq";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { emailRepository, EmailRepository } from "../repositories/email.repository";
 import { logger } from "../utils/logger";
 import { sanitizeErrorForLog } from "../utils/mask";
@@ -78,7 +79,9 @@ export async function enqueueNewOrderEmailIfEnabled(
   const deps = typeof proofIdOrDeps === "object" && proofIdOrDeps !== null ? proofIdOrDeps : maybeDeps;
   const repo = deps.emailRepo ?? emailRepository;
   try {
-    const enabled = await repo.isNewOrderEmailEnabled(restaurantId);
+    const enabled = await runWithTenantIfAbsent(restaurantId, () =>
+      repo.isNewOrderEmailEnabled(restaurantId)
+    );
     if (!enabled) {
       return false;
     }

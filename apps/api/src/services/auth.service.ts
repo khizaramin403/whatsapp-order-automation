@@ -158,8 +158,8 @@ export class AuthService {
       throw AppError.unauthenticated("Refresh token expired");
     }
 
-    // Check user and restaurant validity
-    const user = await this.userRepo.findById(tokenRecord.user_id);
+    // Check user and restaurant validity (pre-tenant cookie endpoint -> explicit system lookup)
+    const user = await this.userRepo.findByIdForSystemAuth(tokenRecord.user_id);
     if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.unauthenticated("User account not found or inactive");
     }
@@ -202,8 +202,10 @@ export class AuthService {
     }
   }
 
-  async getCurrentUser(userId: string): Promise<UserSummary> {
-    const user = await this.userRepo.findById(userId);
+  async getCurrentUser(userId: string, isSuperAdmin = false): Promise<UserSummary> {
+    const user = isSuperAdmin
+      ? await this.userRepo.findByIdForSystemAuth(userId)
+      : await this.userRepo.findById(userId);
     if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.unauthenticated("User not found or inactive");
     }
@@ -227,13 +229,21 @@ export class AuthService {
     };
   }
 
-  async updateUserLanguage(userId: string, language: string): Promise<{ id: string; language: string }> {
-    const user = await this.userRepo.findById(userId);
+  async updateUserLanguage(
+    userId: string,
+    language: string,
+    isSuperAdmin = false
+  ): Promise<{ id: string; language: string }> {
+    const user = isSuperAdmin
+      ? await this.userRepo.findByIdForSystemAuth(userId)
+      : await this.userRepo.findById(userId);
     if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.unauthenticated("User not found or inactive");
     }
 
-    const updated = await this.userRepo.updateLanguage(userId, language);
+    const updated = isSuperAdmin
+      ? await this.userRepo.updateLanguageForSuperAdmin(userId, language)
+      : await this.userRepo.updateLanguage(userId, language);
     return {
       id: updated.id,
       language: updated.language,
@@ -244,9 +254,12 @@ export class AuthService {
     userId: string,
     currentPassword: string,
     newPassword: string,
-    currentRefreshToken?: string
+    currentRefreshToken?: string,
+    isSuperAdmin = false
   ): Promise<{ message: string; must_change_password: boolean }> {
-    const user = await this.userRepo.findById(userId);
+    const user = isSuperAdmin
+      ? await this.userRepo.findByIdForSystemAuth(userId)
+      : await this.userRepo.findById(userId);
     if (!user || !user.is_active || (user.restaurant && !user.restaurant.is_active)) {
       throw AppError.forbidden("Account is inactive");
     }
@@ -266,11 +279,15 @@ export class AuthService {
         ? this.hashRefreshToken(currentRefreshToken)
         : undefined;
 
-    await this.userRepo.updatePasswordAndRevokeOtherSessions(
-      userId,
-      newPasswordHash,
-      keepTokenHash
-    );
+    if (isSuperAdmin) {
+      await this.userRepo.updatePasswordForSuperAdmin(userId, newPasswordHash, keepTokenHash);
+    } else {
+      await this.userRepo.updatePasswordAndRevokeOtherSessions(
+        userId,
+        newPasswordHash,
+        keepTokenHash
+      );
+    }
 
     return {
       message: "Password changed successfully",

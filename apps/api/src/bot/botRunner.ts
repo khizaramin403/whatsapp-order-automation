@@ -1,6 +1,7 @@
 import type { Redis } from "ioredis";
 import { formatMoney } from "@app/shared";
 import { OrderType, PaymentMethod } from "@prisma/client";
+import { runWithTenantIfAbsent } from "../config/tenantContext";
 import { redis } from "../config/redis";
 import { BotRepository, botRepository } from "../repositories/bot.repository";
 import { OrderRepository, orderRepository } from "../repositories/order.repository";
@@ -239,6 +240,15 @@ export interface BotRunnerDeps {
 }
 
 export async function handleInboundMessage(
+  jobData: WhatsappInboundJobData,
+  deps: BotRunnerDeps = {}
+): Promise<BotStepResult | null> {
+  return runWithTenantIfAbsent(jobData.restaurantId, () =>
+    executeInboundTurn(jobData, deps)
+  );
+}
+
+async function executeInboundTurn(
   jobData: WhatsappInboundJobData,
   deps: BotRunnerDeps = {}
 ): Promise<BotStepResult | null> {

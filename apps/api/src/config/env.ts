@@ -23,6 +23,10 @@ const envSchema = z
     PORT: z.coerce.number().default(4000),
     NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
     DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
+    DATABASE_MIGRATE_URL: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(1).optional()
+    ),
     REDIS_URL: z.string().min(1, "REDIS_URL is required"),
     CORS_ORIGIN: z.string().default("http://localhost:3000"),
 

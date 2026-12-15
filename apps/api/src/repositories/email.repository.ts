@@ -1,5 +1,5 @@
 import { OrderStatus, PaymentMethod, Role } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { prisma, systemPrisma } from "../config/prisma";
 import { getUtcRangeForLocalDate } from "../email/timezoneDate";
 import { AppError } from "../utils/errors";
 
@@ -321,7 +321,7 @@ export class EmailRepository {
   async findActiveHotelsForDailySummary(): Promise<
     Array<{ id: string; timezone: string; daily_summary_email: boolean }>
   > {
-    return prisma.restaurant.findMany({
+    return systemPrisma.restaurant.findMany({
       where: { is_active: true },
       select: {
         id: true,

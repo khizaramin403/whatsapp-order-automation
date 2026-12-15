@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction, CookieOptions } from "express";
+import { Role } from "@prisma/client";
 import { env } from "../config/env";
 import { authService, AuthService } from "../services/auth.service";
 import { sendSuccess } from "../utils/response";
@@ -88,7 +89,10 @@ export class AuthController {
         throw AppError.unauthenticated("Authentication required");
       }
 
-      const user = await this.service.getCurrentUser(req.user.userId);
+      const user = await this.service.getCurrentUser(
+        req.user.userId,
+        req.user.role === Role.super_admin
+      );
       sendSuccess(res, user);
     } catch (error) {
       next(error);
@@ -102,7 +106,11 @@ export class AuthController {
       }
 
       const { language } = req.body;
-      const result = await this.service.updateUserLanguage(req.user.userId, language);
+      const result = await this.service.updateUserLanguage(
+        req.user.userId,
+        language,
+        req.user.role === Role.super_admin
+      );
 
       sendSuccess(res, result);
     } catch (error) {
@@ -122,7 +130,8 @@ export class AuthController {
         req.user.userId,
         current_password,
         new_password,
-        currentRefreshToken
+        currentRefreshToken,
+        req.user.role === Role.super_admin
       );
 
       sendSuccess(res, result);

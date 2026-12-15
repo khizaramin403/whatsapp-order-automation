@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import type {
   IWhatsappClient,
   SendButtonsInput,

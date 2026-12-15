@@ -65,6 +65,10 @@ export default async function globalSetup() {
         apiDir,
         "prisma/migrations/20261215150000_add_retention_cleanup_fields/migration.sql"
       );
+      const m9Path = path.resolve(
+        apiDir,
+        "prisma/migrations/20261215180000_enable_row_level_security/migration.sql"
+      );
 
       const m1Sql = fs.readFileSync(m1Path, "utf-8");
       const m2Sql = fs.readFileSync(m2Path, "utf-8");
@@ -74,6 +78,7 @@ export default async function globalSetup() {
       const m6Sql = fs.readFileSync(m6Path, "utf-8");
       const m7Sql = fs.readFileSync(m7Path, "utf-8");
       const m8Sql = fs.readFileSync(m8Path, "utf-8");
+      const m9Sql = fs.readFileSync(m9Path, "utf-8");
 
       await testClient.query(m1Sql);
       await testClient.query(m2Sql);
@@ -83,6 +88,10 @@ export default async function globalSetup() {
       await testClient.query(m6Sql);
       await testClient.query(m7Sql);
       await testClient.query(m8Sql);
+      await testClient.query(m9Sql);
+
+      const rolesSqlPath = path.resolve(apiDir, "../../docker/postgres/init-roles.sql");
+      await testClient.query(fs.readFileSync(rolesSqlPath, "utf-8"));
 
       console.log(`[Test Setup] Migrations applied. Seeding base demo data into ${testDbName}...`);
       execSync("pnpm exec tsx prisma/seed.ts", {
@@ -90,6 +99,7 @@ export default async function globalSetup() {
         env: {
           ...process.env,
           DATABASE_URL: testDbUrl,
+          DATABASE_MIGRATE_URL: testDbUrl,
           NODE_ENV: "test",
         },
         stdio: "ignore",
@@ -180,6 +190,22 @@ export default async function globalSetup() {
         await testClient.query(m8Sql);
         console.log(`[Test Setup] Applied incremental migration for Step 6.3 retention fields.`);
       }
+
+      const rlsCheck = await testClient.query(
+        "SELECT 1 FROM pg_policies WHERE schemaname = 'public' AND tablename = 'orders' AND policyname = 'tenant_isolation'"
+      );
+      if (rlsCheck.rowCount === 0) {
+        const apiDir = path.resolve(__dirname, "../..");
+        const m9Path = path.resolve(
+          apiDir,
+          "prisma/migrations/20261215180000_enable_row_level_security/migration.sql"
+        );
+        await testClient.query(fs.readFileSync(m9Path, "utf-8"));
+        console.log(`[Test Setup] Applied incremental migration for Step 6.5 Row Level Security.`);
+      }
+
+      const rolesSqlPath = path.resolve(__dirname, "../../../../docker/postgres/init-roles.sql");
+      await testClient.query(fs.readFileSync(rolesSqlPath, "utf-8"));
     }
 
     // 3. Ensure Multi-tenant fixtures for Hotel A & Hotel B exist
@@ -191,7 +217,7 @@ export default async function globalSetup() {
     if (fixtureCheck.rowCount === 0) {
       console.log(`[Test Setup] Seeding Multi-tenant test fixtures (Hotel A & Hotel B)...`);
       // Run multi-tenant fixture setup
-      process.env.DATABASE_URL = testDbUrl;
+      process.env.DATABASE_MIGRATE_URL = testDbUrl;
       const { setupMultiTenantFixture } = await import("./multiTenantFixture");
       await setupMultiTenantFixture();
     }
@@ -202,7 +228,7 @@ export default async function globalSetup() {
   // Return teardown function executed after all test files finish
   return async () => {
     try {
-      process.env.DATABASE_URL = testDbUrl;
+      process.env.DATABASE_MIGRATE_URL = testDbUrl;
       const { teardownMultiTenantFixture } = await import("./multiTenantFixture");
       const { closePrisma } = await import("../config/prisma");
       await teardownMultiTenantFixture();

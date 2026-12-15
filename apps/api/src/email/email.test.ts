@@ -1,7 +1,7 @@
 import { describe, it, expect, afterAll, afterEach, vi } from "vitest";
 import { UnrecoverableError, type Queue } from "bullmq";
 import { OrderStatus, OrderType, PaymentMethod } from "@prisma/client";
-import { prisma } from "../config/prisma";
+import { systemPrisma as prisma } from "../config/prisma";
 import { EMAIL_CATALOGS } from "./i18n";
 import { isPermanentSmtpError, type IMailClient, type SendMailInput } from "./mailClient";
 import { renderDailySummaryEmail, renderNewOrderEmail } from "./templates";
