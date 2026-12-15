@@ -12,6 +12,7 @@
     "hotel:create": "tsx src/scripts/createHotel.ts",
     "db:seed-load": "tsx src/scripts/seedLoad.ts",
     "db:explain": "tsx src/scripts/explainHotQueries.ts",
+    "cleanup:run": "tsx src/scripts/runCleanup.ts",
     "events:watch": "tsx src/scripts/watchEvents.ts",
     "push:generate-keys": "tsx src/scripts/generateVapidKeys.ts",
     "email:preview": "tsx src/scripts/previewEmails.ts",

@@ -57,6 +57,14 @@ export default async function globalSetup() {
         apiDir,
         "prisma/migrations/20261215000000_add_restaurant_slug_and_must_change_password/migration.sql"
       );
+      const m7Path = path.resolve(
+        apiDir,
+        "prisma/migrations/20261215120000_add_performance_indexes/migration.sql"
+      );
+      const m8Path = path.resolve(
+        apiDir,
+        "prisma/migrations/20261215150000_add_retention_cleanup_fields/migration.sql"
+      );
 
       const m1Sql = fs.readFileSync(m1Path, "utf-8");
       const m2Sql = fs.readFileSync(m2Path, "utf-8");
@@ -64,6 +72,8 @@ export default async function globalSetup() {
       const m4Sql = fs.readFileSync(m4Path, "utf-8");
       const m5Sql = fs.readFileSync(m5Path, "utf-8");
       const m6Sql = fs.readFileSync(m6Path, "utf-8");
+      const m7Sql = fs.readFileSync(m7Path, "utf-8");
+      const m8Sql = fs.readFileSync(m8Path, "utf-8");
 
       await testClient.query(m1Sql);
       await testClient.query(m2Sql);
@@ -71,6 +81,8 @@ export default async function globalSetup() {
       await testClient.query(m4Sql);
       await testClient.query(m5Sql);
       await testClient.query(m6Sql);
+      await testClient.query(m7Sql);
+      await testClient.query(m8Sql);
 
       console.log(`[Test Setup] Migrations applied. Seeding base demo data into ${testDbName}...`);
       execSync("pnpm exec tsx prisma/seed.ts", {
@@ -139,6 +151,34 @@ export default async function globalSetup() {
         const m6Sql = fs.readFileSync(m6Path, "utf-8");
         await testClient.query(m6Sql);
         console.log(`[Test Setup] Applied incremental migration for restaurants.slug and users.must_change_password.`);
+      }
+
+      const perfIdxCheck = await testClient.query(
+        "SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND indexname = 'orders_rest_cust_created'"
+      );
+      if (perfIdxCheck.rowCount === 0) {
+        const apiDir = path.resolve(__dirname, "../..");
+        const m7Path = path.resolve(
+          apiDir,
+          "prisma/migrations/20261215120000_add_performance_indexes/migration.sql"
+        );
+        const m7Sql = fs.readFileSync(m7Path, "utf-8");
+        await testClient.query(m7Sql);
+        console.log(`[Test Setup] Applied incremental migration for Step 6.2 performance indexes.`);
+      }
+
+      const retentionColCheck = await testClient.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payment_proofs' AND column_name = 'status'"
+      );
+      if (retentionColCheck.rowCount === 0) {
+        const apiDir = path.resolve(__dirname, "../..");
+        const m8Path = path.resolve(
+          apiDir,
+          "prisma/migrations/20261215150000_add_retention_cleanup_fields/migration.sql"
+        );
+        const m8Sql = fs.readFileSync(m8Path, "utf-8");
+        await testClient.query(m8Sql);
+        console.log(`[Test Setup] Applied incremental migration for Step 6.3 retention fields.`);
       }
     }
 

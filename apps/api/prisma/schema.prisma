@@ -181,6 +181,7 @@ model MenuItem {
   order_items OrderItem[]
 
   @@index([restaurant_id, category_id], map: "menu_items_rest_cat")
+  @@index([restaurant_id, sort_order, created_at(sort: Desc)], map: "menu_items_rest_sort")
   @@map("menu_items")
 }
 
@@ -285,6 +286,7 @@ model Order {
   @@unique([restaurant_id, number], map: "orders_rest_number_unique")
   @@index([restaurant_id, status, created_at(sort: Desc)], map: "orders_rest_status_created")
   @@index([restaurant_id, created_at(sort: Desc)], map: "orders_rest_created")
+  @@index([restaurant_id, customer_id, created_at(sort: Desc)], map: "orders_rest_cust_created")
   @@map("orders")
 }
 
@@ -325,38 +327,45 @@ model OrderEvent {
 
   @@index([restaurant_id])
   @@index([order_id])
+  @@index([restaurant_id, order_id, created_at], map: "order_events_rest_order_created")
   @@map("order_events")
 }
 
 model PaymentProof {
-  id            String   @id @default(uuid())
+  id            String    @id @default(uuid())
   restaurant_id String
   order_id      String
   storage_key   String
-  created_at    DateTime @default(now())
+  status        String    @default("active") // "active" | "expired"
+  expired_at    DateTime?
+  created_at    DateTime  @default(now())
 
   restaurant Restaurant @relation(fields: [restaurant_id], references: [id], onDelete: Cascade)
   order      Order      @relation(fields: [order_id], references: [id], onDelete: Cascade)
 
   @@index([restaurant_id])
   @@index([order_id])
+  @@index([status, created_at])
   @@map("payment_proofs")
 }
 
 model PushSubscription {
-  id            String   @id @default(uuid())
-  restaurant_id String?
-  user_id       String
-  endpoint      String   @unique
-  keys          Json?
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  id             String    @id @default(uuid())
+  restaurant_id  String?
+  user_id        String
+  endpoint       String    @unique
+  keys           Json?
+  failure_count  Int       @default(0)
+  last_failed_at DateTime?
+  created_at     DateTime  @default(now())
+  updated_at     DateTime  @updatedAt
 
   restaurant Restaurant? @relation(fields: [restaurant_id], references: [id], onDelete: Cascade)
   user       User        @relation(fields: [user_id], references: [id], onDelete: Cascade)
 
   @@index([restaurant_id])
   @@index([user_id])
+  @@index([failure_count])
   @@map("push_subscriptions")
 }
 

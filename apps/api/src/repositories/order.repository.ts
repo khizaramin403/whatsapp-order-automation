@@ -82,6 +82,8 @@ const orderIncludes = {
     select: {
       id: true,
       storage_key: true,
+      status: true,
+      expired_at: true,
       created_at: true,
     },
   },

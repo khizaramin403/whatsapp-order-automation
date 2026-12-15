@@ -11,6 +11,7 @@ export interface OptedInPushRecipient {
   subscriptionId: string;
   endpoint: string;
   keys: PushSubscriptionKeys;
+  failureCount?: number;
   userId: string;
   role: Role;
   language: string;
@@ -65,6 +66,8 @@ export class PushRepository {
           restaurant_id: params.restaurantId,
           user_id: params.userId,
           keys: params.keys as unknown as Prisma.InputJsonValue,
+          failure_count: 0,
+          last_failed_at: null,
         },
         select: {
           id: true,
@@ -94,6 +97,26 @@ export class PushRepository {
   async deleteSubscriptionByEndpoint(endpoint: string): Promise<void> {
     await prisma.pushSubscription.deleteMany({
       where: { endpoint },
+    });
+  }
+
+  async recordDeliveryFailure(subscriptionId: string): Promise<void> {
+    await prisma.pushSubscription.updateMany({
+      where: { id: subscriptionId },
+      data: {
+        failure_count: { increment: 1 },
+        last_failed_at: new Date(),
+      },
+    });
+  }
+
+  async recordDeliverySuccess(subscriptionId: string): Promise<void> {
+    await prisma.pushSubscription.updateMany({
+      where: { id: subscriptionId, failure_count: { gt: 0 } },
+      data: {
+        failure_count: 0,
+        last_failed_at: null,
+      },
     });
   }
 
@@ -130,6 +153,7 @@ export class PushRepository {
         id: true,
         endpoint: true,
         keys: true,
+        failure_count: true,
         user: {
           select: {
             id: true,
@@ -165,6 +189,7 @@ export class PushRepository {
         subscriptionId: sub.id,
         endpoint: sub.endpoint,
         keys: parsedKeys,
+        failureCount: sub.failure_count,
         userId: sub.user.id,
         role: sub.user.role,
         language: sub.user.language,

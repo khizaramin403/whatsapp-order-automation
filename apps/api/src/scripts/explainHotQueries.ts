@@ -140,6 +140,7 @@ async function main(): Promise<void> {
               FROM order_items oi
               JOIN orders o ON o.id = oi.order_id
               WHERE o.restaurant_id = $1
+                AND oi.restaurant_id = $1
                 AND o.created_at >= $2
                 AND o.created_at <= $3
                 AND o.status NOT IN ('CANCELLED', 'REJECTED')

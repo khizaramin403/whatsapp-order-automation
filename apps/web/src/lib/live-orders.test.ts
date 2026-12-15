@@ -289,4 +289,20 @@ describe("role-based live notification filtering & per-user sound persistence", 
     upsertOrderInQueryCache(qc, makeRawOrder({ id: "ord-flow", type: "delivery", status: "DELIVERED" }));
     assert.equal(getDelivery().length, 0);
   });
+
+  it("shows translated expired payment proof state instead of broken image in OrderDetailSheet", () => {
+    const messagesDir = path.resolve(import.meta.dirname, "../../messages");
+    for (const file of ["en.json", "ar.json", "ur-Latn.json"]) {
+      const data = JSON.parse(fs.readFileSync(path.join(messagesDir, file), "utf8"));
+      assert.equal(typeof data.orders?.detail?.proofExpired, "string");
+      assert.ok(data.orders.detail.proofExpired.length > 0);
+      assert.equal(typeof data.errors?.PAYMENT_PROOF_EXPIRED, "string");
+    }
+    const sheetSrc = fs.readFileSync(
+      path.resolve(import.meta.dirname, "../components/orders/order-detail-sheet.tsx"),
+      "utf8"
+    );
+    assert.ok(sheetSrc.includes('paymentProof?.status === "expired"'));
+    assert.ok(sheetSrc.includes('tDetail("proofExpired")'));
+  });
 });

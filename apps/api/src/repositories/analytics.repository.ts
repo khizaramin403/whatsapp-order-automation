@@ -152,6 +152,7 @@ export class AnalyticsRepository {
       FROM order_items oi
       JOIN orders o ON o.id = oi.order_id
       WHERE o.restaurant_id = ${restaurantId}
+        AND oi.restaurant_id = ${restaurantId}
         AND o.created_at >= ${dateFrom}
         AND o.created_at <= ${dateTo}
         AND o.status NOT IN ('CANCELLED', 'REJECTED')

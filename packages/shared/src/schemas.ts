@@ -162,6 +162,8 @@ export const PaymentProofSchema = z.object({
   id: z.string(),
   order_id: z.string(),
   storage_key: z.string(),
+  status: z.enum(["active", "expired"]).optional(),
+  expired_at: z.union([z.date(), z.string()]).nullish(),
   created_at: z.union([z.date(), z.string()]),
 });
 

@@ -74,9 +74,9 @@ export class LocalStorageProvider implements IStorageProvider {
     };
   }
 
-  async getPaymentProof(input: GetPaymentProofInput): Promise<ReadPaymentProofResult | null> {
-    const tenantDirName = sanitizeTenantSegment(input.restaurantId);
-    const rawKey = input.storageKey.replace(/\\/g, "/").replace(/^\/+/, "");
+  private resolveTenantFilePath(restaurantId: string, storageKey: string): string | null {
+    const tenantDirName = sanitizeTenantSegment(restaurantId);
+    const rawKey = storageKey.replace(/\\/g, "/").replace(/^\/+/, "");
 
     // Support keys formatted as `<restaurant_id>/<file>` or `payment-proofs/<restaurant_id>/<file>`
     const normalizedKey = rawKey.startsWith("payment-proofs/")
@@ -91,6 +91,15 @@ export class LocalStorageProvider implements IStorageProvider {
     const fullPath = path.resolve(this.baseDir, normalizedKey);
 
     if (!fullPath.startsWith(tenantDir + path.sep)) {
+      return null;
+    }
+
+    return fullPath;
+  }
+
+  async getPaymentProof(input: GetPaymentProofInput): Promise<ReadPaymentProofResult | null> {
+    const fullPath = this.resolveTenantFilePath(input.restaurantId, input.storageKey);
+    if (!fullPath) {
       return null;
     }
 
@@ -110,6 +119,23 @@ export class LocalStorageProvider implements IStorageProvider {
       };
     } catch {
       return null;
+    }
+  }
+
+  async deletePaymentProof(input: GetPaymentProofInput): Promise<boolean> {
+    const fullPath = this.resolveTenantFilePath(input.restaurantId, input.storageKey);
+    if (!fullPath) {
+      return false;
+    }
+
+    try {
+      await fsPromises.unlink(fullPath);
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        return false;
+      }
+      throw err;
     }
   }
 }

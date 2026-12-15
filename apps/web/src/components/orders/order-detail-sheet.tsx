@@ -161,17 +161,22 @@ export function OrderDetailSheet({ onClose }: OrderDetailSheetProps = {}) {
 
   // Has payment proof screenshot
   const paymentProof = order?.payment_proofs?.[0];
+  const isProofExpired = paymentProof?.status === "expired";
   const [proofPreview, setProofPreview] = React.useState<{
     orderId: string;
     blobUrl: string;
     contentType: string;
+  } | null>(null);
+  const [proofFetchState, setProofFetchState] = React.useState<{
+    orderId: string;
+    status: "expired" | "unavailable";
   } | null>(null);
 
   React.useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
 
-    if (!order?.id || !paymentProof) {
+    if (!order?.id || !paymentProof || paymentProof.status === "expired") {
       return;
     }
 
@@ -184,11 +189,17 @@ export function OrderDetailSheet({ onClose }: OrderDetailSheetProps = {}) {
           return;
         }
         objectUrl = res.blobUrl;
+        setProofFetchState(null);
         setProofPreview({ orderId: currentOrderId, ...res });
       })
-      .catch(() => {
+      .catch((err) => {
         if (active) {
           setProofPreview(null);
+          if (err instanceof ApiError && err.code === "PAYMENT_PROOF_EXPIRED") {
+            setProofFetchState({ orderId: currentOrderId, status: "expired" });
+          } else {
+            setProofFetchState({ orderId: currentOrderId, status: "unavailable" });
+          }
         }
       });
 
@@ -200,8 +211,19 @@ export function OrderDetailSheet({ onClose }: OrderDetailSheetProps = {}) {
     };
   }, [order?.id, paymentProof]);
 
+  const effectiveProofExpired =
+    isProofExpired ||
+    (order?.id !== undefined &&
+      proofFetchState?.orderId === order.id &&
+      proofFetchState.status === "expired");
+  const effectiveProofUnavailable =
+    !effectiveProofExpired &&
+    order?.id !== undefined &&
+    proofFetchState?.orderId === order.id &&
+    proofFetchState.status === "unavailable";
+
   const activeProofPreview =
-    order?.id && paymentProof && proofPreview?.orderId === order.id
+    order?.id && paymentProof && !effectiveProofExpired && proofPreview?.orderId === order.id
       ? proofPreview
       : null;
 
@@ -467,39 +489,58 @@ export function OrderDetailSheet({ onClose }: OrderDetailSheetProps = {}) {
                           <span className="text-xs font-semibold text-[#10202D]">
                             {tDetail("paymentProof")}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => setScreenshotModalOpen(true)}
-                            className="text-xs text-[#7D6228] font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <ImageIcon className="h-3.5 w-3.5" />
-                            {tDetail("viewScreenshot")}
-                          </button>
-                        </div>
-
-                        {/* Clickable thumbnail */}
-                        <div
-                          onClick={() => setScreenshotModalOpen(true)}
-                          className="relative h-28 w-full rounded-[6px] border border-[#D5DAE0] overflow-hidden bg-white cursor-pointer hover:border-[#C7A667] transition-colors flex items-center justify-center"
-                        >
-                          {activeProofPreview?.blobUrl ? (
-                            activeProofPreview.contentType === "application/pdf" ? (
-                              <span className="text-xs font-medium text-[#4A5865] inline-flex items-center gap-1.5">
-                                <ImageIcon className="h-4 w-4 text-[#7D6228]" />
-                                {tDetail("viewScreenshot")}
-                              </span>
-                            ) : (
-                              /* eslint-disable-next-line @next/next/no-img-element */
-                              <img
-                                src={activeProofPreview.blobUrl}
-                                alt="Payment receipt proof"
-                                className="w-full h-full object-cover"
-                              />
-                            )
-                          ) : (
-                            <Skeleton className="h-full w-full" />
+                          {!effectiveProofExpired && !effectiveProofUnavailable && activeProofPreview?.blobUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setScreenshotModalOpen(true)}
+                              className="text-xs text-[#7D6228] font-semibold hover:underline inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <ImageIcon className="h-3.5 w-3.5" />
+                              {tDetail("viewScreenshot")}
+                            </button>
                           )}
                         </div>
+
+                        {effectiveProofExpired ? (
+                          <div className="rounded-[6px] border border-[#E2E5E9] bg-white p-3 text-start space-y-1">
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#5F6C79]">
+                              <Clock className="h-3.5 w-3.5 shrink-0" />
+                              <span>{tDetail("proofExpired")}</span>
+                            </div>
+                            <p className="text-xs text-[#5F6C79]">
+                              {tDetail("proofExpiredDesc")}
+                            </p>
+                          </div>
+                        ) : effectiveProofUnavailable ? (
+                          <div className="rounded-[6px] border border-[#E2E5E9] bg-white p-3 text-xs text-[#5F6C79] flex items-center gap-1.5">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                            <span>{tDetail("proofUnavailable")}</span>
+                          </div>
+                        ) : (
+                          /* Clickable thumbnail */
+                          <div
+                            onClick={() => activeProofPreview?.blobUrl && setScreenshotModalOpen(true)}
+                            className="relative h-28 w-full rounded-[6px] border border-[#D5DAE0] overflow-hidden bg-white cursor-pointer hover:border-[#C7A667] transition-colors flex items-center justify-center"
+                          >
+                            {activeProofPreview?.blobUrl ? (
+                              activeProofPreview.contentType === "application/pdf" ? (
+                                <span className="text-xs font-medium text-[#4A5865] inline-flex items-center gap-1.5">
+                                  <ImageIcon className="h-4 w-4 text-[#7D6228]" />
+                                  {tDetail("viewScreenshot")}
+                                </span>
+                              ) : (
+                                /* eslint-disable-next-line @next/next/no-img-element */
+                                <img
+                                  src={activeProofPreview.blobUrl}
+                                  alt="Payment receipt proof"
+                                  className="w-full h-full object-cover"
+                                />
+                              )
+                            ) : (
+                              <Skeleton className="h-full w-full" />
+                            )}
+                          </div>
+                        )}
 
                         {/* Action Buttons for Online Payment Proof */}
                         <div className="flex items-center gap-2 pt-1">

@@ -386,6 +386,15 @@ export class OrderService {
       throw AppError.notFound("Payment proof not found for this order");
     }
 
+    if (proof.status === "expired") {
+      throw new AppError(
+        "Payment proof has expired",
+        410,
+        "PAYMENT_PROOF_EXPIRED",
+        { expired_at: proof.expired_at ?? null }
+      );
+    }
+
     const file = await this.storage.getPaymentProof({
       restaurantId,
       storageKey: proof.storage_key,

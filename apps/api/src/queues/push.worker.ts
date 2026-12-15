@@ -58,6 +58,9 @@ export async function processPushJob(
         { endpoint: recipient.endpoint, keys: recipient.keys },
         JSON.stringify(payload)
       );
+      if ((recipient.failureCount ?? 0) > 0) {
+        await repository.recordDeliverySuccess?.(recipient.subscriptionId);
+      }
       sent += 1;
     } catch (err) {
       const statusCode = (err as { statusCode?: number }).statusCode;
@@ -79,6 +82,7 @@ export async function processPushJob(
       }
 
       if (statusCode && statusCode >= 400 && statusCode < 500 && statusCode !== 429) {
+        await repository.recordDeliveryFailure?.(recipient.subscriptionId);
         logger.warn(
           {
             restaurantId: data.restaurantId,
@@ -92,6 +96,7 @@ export async function processPushJob(
         continue;
       }
 
+      await repository.recordDeliveryFailure?.(recipient.subscriptionId);
       logger.warn(
         {
           restaurantId: data.restaurantId,

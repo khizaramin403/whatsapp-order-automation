@@ -26,4 +26,5 @@ export interface ReadPaymentProofResult {
 export interface IStorageProvider {
   savePaymentProof(input: SavePaymentProofInput): Promise<StoredPaymentProof>;
   getPaymentProof(input: GetPaymentProofInput): Promise<ReadPaymentProofResult | null>;
+  deletePaymentProof(input: GetPaymentProofInput): Promise<boolean>;
 }

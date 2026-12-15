@@ -59,6 +59,8 @@ function makeOrder(overrides: Partial<OrderWithRelations> = {}): OrderWithRelati
       {
         id: "proof-secret-1",
         storage_key: "rest-1/secret-proof.jpg",
+        status: "active",
+        expired_at: null,
         created_at: now,
       },
     ],

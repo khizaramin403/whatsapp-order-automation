@@ -19,7 +19,8 @@ export function formatMoney(
       maximumFractionDigits: 0,
     })
       .format(major)
-      .replace("PKR", "Rs");
+      .replace("PKR", "Rs")
+      .replace(/\u00a0/g, " ");
   }
 
   return new Intl.NumberFormat(locale, {

@@ -368,7 +368,7 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
       .send({ email: ownerEmail, password: created.temporaryPassword });
     expect(session1.status).toBe(200);
     expect(session1.body.data.user.must_change_password).toBe(true);
-    const cookie1 = session1.headers["set-cookie"][0];
+    const cookie1 = session1.headers["set-cookie"][0].split(";")[0];
 
     // Session 2 (current browser)
     const session2 = await request(app)
@@ -376,7 +376,7 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
       .send({ email: ownerEmail, password: created.temporaryPassword });
     expect(session2.status).toBe(200);
     const accessToken2 = session2.body.data.accessToken;
-    const cookie2 = session2.headers["set-cookie"][0];
+    const cookie2 = session2.headers["set-cookie"][0].split(";")[0];
 
     // Wrong current password rejected
     const badChange = await request(app)
@@ -401,17 +401,17 @@ describe("Step 6.1: Multi-hotel onboarding, deactivation, WhatsApp uniqueness & 
     expect(goodChange.status).toBe(200);
     expect(goodChange.body.data.must_change_password).toBe(false);
 
-    // Session 1 refresh is revoked
-    const refresh1 = await request(app)
-      .post("/api/v1/auth/refresh")
-      .set("Cookie", [cookie1]);
-    expect(refresh1.status).toBe(401);
-
-    // Session 2 refresh still works
+    // Check current session (session 2) BEFORE presenting revoked session 1 (which triggers reuse detection)
     const refresh2 = await request(app)
       .post("/api/v1/auth/refresh")
       .set("Cookie", [cookie2]);
     expect(refresh2.status).toBe(200);
+
+    // Session 1 refresh was revoked by changePassword
+    const refresh1 = await request(app)
+      .post("/api/v1/auth/refresh")
+      .set("Cookie", [cookie1]);
+    expect(refresh1.status).toBe(401);
 
     // Old temporary password no longer works
     const oldLogin = await request(app)

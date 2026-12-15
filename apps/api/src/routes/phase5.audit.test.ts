@@ -51,6 +51,8 @@ function makeSampleOrder(overrides: Partial<OrderWithRelations> = {}): OrderWith
       {
         id: "proof-1",
         storage_key: "rest-1/secret-receipt.png",
+        status: "active",
+        expired_at: null,
         created_at: now,
       },
     ],

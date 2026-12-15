@@ -143,6 +143,8 @@ export interface PaymentProof {
   id: string;
   order_id: string;
   storage_key: string;
+  status?: "active" | "expired";
+  expired_at?: Date | string | null;
   created_at: Date | string;
 }
 
