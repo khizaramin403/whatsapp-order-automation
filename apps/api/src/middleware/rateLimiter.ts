@@ -49,6 +49,26 @@ export function createLimiter(options: RateLimiterOptions): RateLimitRequestHand
   });
 }
 
+// Preset: login IP-wide abuse cap (15 per minute per IP across accounts)
+export const loginIpLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 15,
+  prefix: "rl:login:ip:",
+  keyGenerator: (req: Request) => req.ip || req.socket.remoteAddress || "unknown",
+});
+
+// Preset: login per-email distributed brute-force cap (5 per minute per email)
+export const loginEmailLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 5,
+  prefix: "rl:login:email:",
+  keyGenerator: (req: Request) => {
+    const email = (req.body?.email || "").toString().toLowerCase().trim();
+    if (email) return `email_${email}`;
+    return `ip_${req.ip || req.socket.remoteAddress || "unknown"}`;
+  },
+});
+
 // Preset: login (5 per minute, keyed by IP + email)
 export const loginLimiter = createLimiter({
   windowMs: 60 * 1000,
@@ -59,6 +79,14 @@ export const loginLimiter = createLimiter({
     const email = (req.body?.email || "").toString().toLowerCase().trim();
     return email ? `${ip}_${email}` : ip;
   },
+});
+
+// Preset: refresh / logout token endpoints (20 per minute per IP)
+export const refreshLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  prefix: "rl:refresh:",
+  keyGenerator: (req: Request) => req.ip || req.socket.remoteAddress || "unknown",
 });
 
 function getUserOrIpKey(req: Request): string {
@@ -90,5 +118,21 @@ export const eventsLimiter = createLimiter({
   windowMs: 60 * 1000,
   max: 30,
   prefix: "rl:events:",
+  keyGenerator: getUserOrIpKey,
+});
+
+// Preset: Web Push subscription registration (20 per minute, keyed by user id)
+export const pushSubscribeLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  prefix: "rl:push:",
+  keyGenerator: getUserOrIpKey,
+});
+
+// Preset: super_admin onboarding & management endpoints (60 per minute, keyed by user id)
+export const adminLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  max: 60,
+  prefix: "rl:admin:",
   keyGenerator: getUserOrIpKey,
 });

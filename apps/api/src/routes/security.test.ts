@@ -329,4 +329,109 @@ describe("Security & Role Permission Matrix Tests", () => {
       });
     });
   });
+
+  // ========================================================
+  // 3. Step 6.7 Security Hardening & Tuned Rate Limits
+  // ========================================================
+  describe("Step 6.7 Security Hardening & Rate Limits", () => {
+    it("enforces per-email login rate limit across rotating IPs", async () => {
+      const targetEmail = "distributed-target@demo.local";
+
+      for (let i = 0; i < 5; i++) {
+        await request(app)
+          .post("/api/v1/auth/login")
+          .set("X-Forwarded-For", `10.10.0.${i + 1}`)
+          .send({ email: targetEmail, password: "WrongPassword!" });
+      }
+
+      const blocked = await request(app)
+        .post("/api/v1/auth/login")
+        .set("X-Forwarded-For", "10.10.0.99")
+        .send({ email: targetEmail, password: "WrongPassword!" });
+
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.error.code).toBe("RATE_LIMITED");
+      expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+    });
+
+    it("enforces per-IP login rate limit against email enumeration", async () => {
+      const attackerIp = "10.20.0.55";
+
+      for (let i = 0; i < 15; i++) {
+        await request(app)
+          .post("/api/v1/auth/login")
+          .set("X-Forwarded-For", attackerIp)
+          .send({ email: `spray-${i}@demo.local`, password: "WrongPassword!" });
+      }
+
+      const blocked = await request(app)
+        .post("/api/v1/auth/login")
+        .set("X-Forwarded-For", attackerIp)
+        .send({ email: "spray-999@demo.local", password: "WrongPassword!" });
+
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.error.code).toBe("RATE_LIMITED");
+      expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+    });
+
+    it("rate-limits POST /api/v1/auth/refresh after 20 requests per minute", async () => {
+      const refreshIp = "10.30.0.77";
+
+      for (let i = 0; i < 20; i++) {
+        await request(app)
+          .post("/api/v1/auth/refresh")
+          .set("X-Forwarded-For", refreshIp);
+      }
+
+      const blocked = await request(app)
+        .post("/api/v1/auth/refresh")
+        .set("X-Forwarded-For", refreshIp);
+
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.error.code).toBe("RATE_LIMITED");
+      expect(Number(blocked.headers["retry-after"])).toBeGreaterThan(0);
+    });
+
+    it("only allows configured CORS origins and withholds CORS headers for untrusted origins", async () => {
+      const allowedRes = await request(app)
+        .get("/health")
+        .set("Origin", "http://localhost:3000");
+      expect(allowedRes.headers["access-control-allow-origin"]).toBe("http://localhost:3000");
+
+      const deniedRes = await request(app)
+        .get("/health")
+        .set("Origin", "https://evil.example.com");
+      expect(deniedRes.headers["access-control-allow-origin"]).toBeUndefined();
+    });
+
+    it("rejects unsafe image_url protocols, non-HTTPS push endpoints, and malformed webhook query types", async () => {
+      const badMenuRes = await request(app)
+        .post("/api/v1/menu/items")
+        .set("Authorization", `Bearer ${tokensA.owner}`)
+        .send({
+          category_id: FIXTURE_HOTEL_A.category.id,
+          price: 50000,
+          image_url: "javascript:alert(1)",
+          translations: [{ language: "en", name: "Bad Dish" }],
+        });
+      expect(badMenuRes.status).toBe(400);
+      expect(badMenuRes.body.error.code).toBe("VALIDATION_ERROR");
+
+      const badPushRes = await request(app)
+        .post("/api/v1/push/subscribe")
+        .set("Authorization", `Bearer ${tokensA.owner}`)
+        .send({
+          endpoint: "http://169.254.169.254/latest/meta-data",
+          keys: { p256dh: "p256", auth: "auth" },
+        });
+      expect(badPushRes.status).toBe(400);
+      expect(badPushRes.body.error.code).toBe("VALIDATION_ERROR");
+
+      const badWebhookQueryRes = await request(app).get(
+        "/api/v1/webhooks/whatsapp?hub.mode=subscribe&hub.mode=extra"
+      );
+      expect(badWebhookQueryRes.status).toBe(400);
+      expect(badWebhookQueryRes.body.error.code).toBe("VALIDATION_ERROR");
+    });
+  });
 });

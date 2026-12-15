@@ -36,10 +36,29 @@ export const reorderCategoriesSchema = z.object({
     .min(1, "At least one category is required"),
 });
 
+const safeImageUrlSchema = z
+  .string()
+  .trim()
+  .refine(
+    (val) => {
+      if (val === "") return true;
+      if (val.startsWith("/") && !val.startsWith("//")) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+      } catch {
+        return false;
+      }
+    },
+    { message: "image_url must be a valid http/https URL or relative path" }
+  )
+  .nullable()
+  .optional();
+
 export const createItemSchema = z.object({
   category_id: z.string().uuid("Invalid category ID"),
   price: z.number().int().nonnegative("Price must be a non-negative integer (minor units)"),
-  image_url: z.string().nullable().optional(),
+  image_url: safeImageUrlSchema,
   is_available: z.boolean().optional(),
   sort_order: z.number().int().optional(),
   translations: z.array(translationSchema).min(1, "At least one translation is required"),
@@ -48,7 +67,7 @@ export const createItemSchema = z.object({
 export const updateItemSchema = z.object({
   category_id: z.string().uuid("Invalid category ID").optional(),
   price: z.number().int().nonnegative().optional(),
-  image_url: z.string().nullable().optional(),
+  image_url: safeImageUrlSchema,
   is_available: z.boolean().optional(),
   sort_order: z.number().int().optional(),
   translations: z.array(translationSchema).optional(),

@@ -3,7 +3,13 @@ import { z } from "zod";
 import { authController } from "../controllers/auth.controller";
 import { authenticate, tenant } from "../middleware/auth";
 import { validate } from "../middleware/validate";
-import { loginLimiter, dashboardLimiter } from "../middleware/rateLimiter";
+import {
+  loginIpLimiter,
+  loginEmailLimiter,
+  loginLimiter,
+  refreshLimiter,
+  dashboardLimiter,
+} from "../middleware/rateLimiter";
 
 export const loginSchema = z.object({
   email: z.string().email("A valid email address is required"),
@@ -26,9 +32,16 @@ export const changePasswordSchema = z.object({
 
 export const authRouter = Router();
 
-authRouter.post("/login", loginLimiter, validate({ body: loginSchema }), authController.login);
-authRouter.post("/refresh", authController.refresh);
-authRouter.post("/logout", authController.logout);
+authRouter.post(
+  "/login",
+  loginIpLimiter,
+  loginEmailLimiter,
+  loginLimiter,
+  validate({ body: loginSchema }),
+  authController.login
+);
+authRouter.post("/refresh", refreshLimiter, authController.refresh);
+authRouter.post("/logout", refreshLimiter, authController.logout);
 authRouter.get("/me", authenticate, tenant, dashboardLimiter, authController.me);
 authRouter.patch(
   "/me",

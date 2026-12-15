@@ -88,6 +88,7 @@ export class OrderController {
       res.setHeader("Content-Length", String(file.sizeBytes));
       res.setHeader("Cache-Control", "private, max-age=300");
       res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
 
       file.stream.on("error", (streamErr) => {
         if (!res.headersSent) {

@@ -181,6 +181,17 @@ const envSchema = z
           path: ["SMTP_HOST"],
         });
       }
+
+      const corsOrigins = data.CORS_ORIGIN.split(",")
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+      if (corsOrigins.length === 0 || corsOrigins.includes("*")) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "In production, CORS_ORIGIN must specify an explicit origin allow-list (cannot contain '*')",
+          path: ["CORS_ORIGIN"],
+        });
+      }
     }
   });
 

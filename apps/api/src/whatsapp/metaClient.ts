@@ -571,7 +571,20 @@ export class MetaWhatsappClient implements IWhatsappClient {
       await this.throwForMetaError(fileRes);
     }
 
+    const MAX_MEDIA_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+    const contentLengthHeader = fileRes.headers.get("content-length");
+    if (contentLengthHeader && Number(contentLengthHeader) > MAX_MEDIA_DOWNLOAD_BYTES) {
+      throw new WhatsappPermanentError(
+        `WhatsApp media file exceeds maximum download size (${MAX_MEDIA_DOWNLOAD_BYTES} bytes)`
+      );
+    }
+
     const arrayBuffer = await fileRes.arrayBuffer();
+    if (arrayBuffer.byteLength > MAX_MEDIA_DOWNLOAD_BYTES) {
+      throw new WhatsappPermanentError(
+        `WhatsApp media file exceeds maximum download size (${MAX_MEDIA_DOWNLOAD_BYTES} bytes)`
+      );
+    }
     return {
       buffer: Buffer.from(arrayBuffer),
       mimeType: meta.mime_type || fileRes.headers.get("content-type") || "application/octet-stream",

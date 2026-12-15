@@ -103,6 +103,7 @@ describe("GET /api/v1/orders/:id/payment-proof (Tenant Isolation & RBAC)", () =>
 
       expect(res.headers["content-type"]).toBe("image/png");
       expect(res.headers["x-content-type-options"]).toBe("nosniff");
+      expect(res.headers["content-security-policy"]).toBe("default-src 'none'; sandbox");
       expect(Buffer.compare(Buffer.from(res.body), SAMPLE_PNG_BYTES)).toBe(0);
     }
 

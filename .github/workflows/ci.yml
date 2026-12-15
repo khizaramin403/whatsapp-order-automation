@@ -43,3 +43,40 @@ jobs:
 
       - name: Run tests
         run: pnpm test
+
+  security:
+    name: Dependency Audit & Secret Scan
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Verify no .env, backup, or proof files are tracked
+        run: |
+          if git ls-files | grep -E '(^|/)\.env|^backups/|\.dump(\.gz)?$|^apps/api/storage/payment-proofs/' | grep -v '\.env\.example$'; then
+            echo "Error: forbidden secret, backup, or payment proof file is tracked in git."
+            exit 1
+          fi
+
+      - name: Secret scan (TruffleHog OSS)
+        uses: trufflesecurity/trufflehog@main
+        with:
+          extra_args: --only-verified
+
+      - name: Dependency audit (high severity, report-only)
+        continue-on-error: true
+        run: pnpm audit --audit-level=high

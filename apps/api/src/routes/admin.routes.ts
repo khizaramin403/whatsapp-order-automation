@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Role } from "@prisma/client";
 import { adminController } from "../controllers/admin.controller";
 import { authenticate, requireRole } from "../middleware/auth";
-import { dashboardLimiter } from "../middleware/rateLimiter";
+import { adminLimiter } from "../middleware/rateLimiter";
 import { validate } from "../middleware/validate";
 
 export const createRestaurantSchema = z.object({
@@ -49,7 +49,7 @@ export const updateRestaurantStatusSchema = z.object({
 
 export const adminRouter = Router();
 
-adminRouter.use(authenticate, dashboardLimiter, requireRole(Role.super_admin));
+adminRouter.use(authenticate, adminLimiter, requireRole(Role.super_admin));
 
 adminRouter.get(
   "/restaurants",

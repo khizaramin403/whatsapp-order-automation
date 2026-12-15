@@ -49,11 +49,26 @@ export function createApp(readinessDeps: ReadinessDeps = {}): Express {
   // Trust reverse proxy for rate limiting and IP resolution
   app.set("trust proxy", 1);
 
-  // Security headers & CORS
+  // Security headers & CORS allow-list from environment
+  const allowedOrigins = env.CORS_ORIGIN.split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
   app.use(helmet());
   app.use(
     cors({
-      origin: env.CORS_ORIGIN,
+      origin: (origin, callback) => {
+        // Allow server-to-server / same-origin / curl requests without an Origin header
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        if (allowedOrigins.includes(origin)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
       credentials: true,
       allowedHeaders: ["Content-Type", "Authorization", "X-Request-Id"],
       exposedHeaders: ["X-Request-Id"],
@@ -69,8 +84,8 @@ export function createApp(readinessDeps: ReadinessDeps = {}): Express {
     })
   );
 
-  // Body and cookie parsers
-  app.use(express.json());
+  // Body and cookie parsers (bounded JSON size for dashboard routes)
+  app.use(express.json({ limit: "100kb" }));
   app.use(cookieParser());
 
   // Set X-Request-Id response header & bind request context before request logger
