@@ -97,7 +97,7 @@ Development accounts created by the seed script (`pnpm --filter @app/api prisma:
 
 ## Available Scripts
 
-- `pnpm dev` — Run web and api in parallel with colored prefixes
+- `pnpm dev` — Run `web`, `api`, and `worker` in parallel with colored prefixes
 - `pnpm dev:web` — Run web app alone on port 3000
 - `pnpm dev:api` — Run api backend alone on port 4000
 - `pnpm build` — Build all workspace packages
@@ -106,12 +106,27 @@ Development accounts created by the seed script (`pnpm --filter @app/api prisma:
 - `pnpm test` — Run automated test suite
 - `pnpm db:up` — Start Docker Postgres and Redis in background
 - `pnpm db:down` — Stop Docker Postgres and Redis
-- `pnpm --filter @app/api worker` — Start the BullMQ inbound/outbound WhatsApp worker
+- `pnpm --filter @app/api worker` — Start the BullMQ inbound/outbound/push/email/cleanup worker
+- `pnpm --filter @app/api hotel:create` — Onboard a new hotel and owner with a one-time temporary password
+- `pnpm --filter @app/api demo:create` — Create or reset the realistic `demo-restaurant` hotel (8 categories, 35 items, 60 orders)
+- `pnpm --filter @app/api demo:reset-today` — Clear only today's orders on `demo-restaurant` before a live demo
 - `pnpm --filter @app/api whatsapp:connect` — Encrypt and store WhatsApp Cloud API credentials in `restaurant_whatsapp`
 - `pnpm --filter @app/api whatsapp:simulate` — Send a signed simulated webhook event to the local API
 - `pnpm --filter @app/api events:watch` — Watch live SSE order events in the terminal as a seeded user
 - `pnpm --filter @app/api push:generate-keys` — Generate a Web Push VAPID key pair
+- `pnpm --filter @app/api queues:status` — Inspect waiting/active/failed/delayed/completed BullMQ queue counts
+- `pnpm --filter @app/api cleanup:run` — Run automated data & expired payment-proof retention cleanup
+- `pnpm smoke --url https://your-domain` — Run the 15-check non-destructive post-deploy smoke test (`--local` for local prod compose)
 - `pnpm --filter @app/web pwa:icons` — Regenerate PWA PNG icons from `apps/web/src/config/brand.ts`
+
+## Documentation Index
+
+- **Production Deployment & Rollback:** [docs/DEPLOY.md](docs/DEPLOY.md)
+- **Backups & Disaster Recovery:** [docs/OPERATIONS.md](docs/OPERATIONS.md)
+- **WhatsApp Cloud API Setup:** [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md)
+- **SSE, Web Push & Email Alerts:** [docs/NOTIFICATIONS_SETUP.md](docs/NOTIFICATIONS_SETUP.md)
+- **Client Onboarding, Demo Script, FAQ & Limits:** [docs/CLIENT_ONBOARDING.md](docs/CLIENT_ONBOARDING.md), [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md), [docs/CLIENT_FAQ.md](docs/CLIENT_FAQ.md), [docs/KNOWN_LIMITS.md](docs/KNOWN_LIMITS.md)
+- **Security, RLS & Performance Audits:** [docs/SECURITY_CHECKLIST.md](docs/SECURITY_CHECKLIST.md), [docs/RLS_DESIGN.md](docs/RLS_DESIGN.md), [docs/DB_PERFORMANCE.md](docs/DB_PERFORMANCE.md), [docs/LOAD_TEST.md](docs/LOAD_TEST.md)
 
 ---
 
