@@ -1,0 +1,54 @@
+{
+	admin off
+}
+
+{$DOMAIN} {
+	# Fit Meta webhooks and payment proof payloads without allowing oversized bodies
+	request_body {
+		max_size 10MB
+	}
+
+	# Security headers for all HTTPS responses
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# Live SSE stream: disable buffering and compression, and keep long-lived connections open
+	handle /api/v1/events {
+		header X-Accel-Buffering "no"
+		header Cache-Control "no-cache, no-transform"
+		reverse_proxy api:4000 {
+			flush_interval -1
+			transport http {
+				read_timeout 24h
+				write_timeout 24h
+			}
+		}
+	}
+
+	# REST API and WhatsApp Cloud API webhooks (/api/v1/webhooks/whatsapp)
+	handle /api/* {
+		encode zstd gzip
+		reverse_proxy api:4000
+	}
+
+	# Liveness and readiness probes for uptime monitors and deploy health checks
+	handle /health {
+		reverse_proxy api:4000
+	}
+
+	handle /ready {
+		reverse_proxy api:4000
+	}
+
+	# Everything else goes to Next.js dashboard (standalone)
+	handle {
+		encode zstd gzip
+		reverse_proxy web:3000
+	}
+}

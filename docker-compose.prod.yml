@@ -1,0 +1,290 @@
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:16.8-alpine3.21
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-whatsapp_orders}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-whatsapp_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-roles-prod.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-whatsapp_orders}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *default-logging
+
+  redis:
+    image: redis:7.4.2-alpine3.21
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD}"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    logging: *default-logging
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runner
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_MIGRATE_URL: ${DATABASE_MIGRATE_URL}
+      DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
+      REDIS_URL: ${REDIS_URL}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      APP_BASE_URL: ${APP_BASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_DAYS: ${REFRESH_TOKEN_DAYS:-14}
+      REFRESH_TOKEN_COOKIE_NAME: ${REFRESH_TOKEN_COOKIE_NAME:-refreshToken}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      WA_APP_SECRET: ${WA_APP_SECRET}
+      WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN}
+      WA_API_VERSION: ${WA_API_VERSION:-v27.0}
+      WA_GRAPH_BASE_URL: ${WA_GRAPH_BASE_URL:-https://graph.facebook.com}
+      WA_TOKEN_ENC_KEY: ${WA_TOKEN_ENC_KEY}
+      WA_OUTBOUND_RATE_MAX: ${WA_OUTBOUND_RATE_MAX:-20}
+      WA_OUTBOUND_RATE_DURATION_MS: ${WA_OUTBOUND_RATE_DURATION_MS:-1000}
+      BOT_HUMAN_TAKEOVER_HOURS: ${BOT_HUMAN_TAKEOVER_HOURS:-2}
+      BOT_IDLE_RESET_HOURS: ${BOT_IDLE_RESET_HOURS:-2}
+      BOT_SPAM_MAX_PER_MIN: ${BOT_SPAM_MAX_PER_MIN:-20}
+      BOT_SPAM_BLOCK_MINUTES: ${BOT_SPAM_BLOCK_MINUTES:-10}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      MAIL_FROM: ${MAIL_FROM}
+      WEBHOOK_PAYLOAD_RETENTION_DAYS: ${WEBHOOK_PAYLOAD_RETENTION_DAYS:-30}
+      REFRESH_TOKEN_RETENTION_DAYS: ${REFRESH_TOKEN_RETENTION_DAYS:-7}
+      PUSH_SUBSCRIPTION_MAX_FAILURES: ${PUSH_SUBSCRIPTION_MAX_FAILURES:-5}
+      EVENT_RECORD_RETENTION_DAYS: ${EVENT_RECORD_RETENTION_DAYS:-90}
+      IDLE_BOT_SESSION_DAYS: ${IDLE_BOT_SESSION_DAYS:-30}
+      PAYMENT_PROOF_RETENTION_DAYS: ${PAYMENT_PROOF_RETENTION_DAYS:-180}
+      CLEANUP_BATCH_SIZE: ${CLEANUP_BATCH_SIZE:-500}
+      CLEANUP_CRON: ${CLEANUP_CRON:-0 3 * * *}
+      CLEANUP_DRY_RUN: ${CLEANUP_DRY_RUN:-false}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.05}
+    volumes:
+      - payment_proofs:/app/apps/api/storage/payment-proofs
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *default-logging
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: runner
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL}
+      DATABASE_MIGRATE_URL: ${DATABASE_MIGRATE_URL}
+      DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
+      REDIS_URL: ${REDIS_URL}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      APP_BASE_URL: ${APP_BASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      WA_APP_SECRET: ${WA_APP_SECRET}
+      WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN}
+      WA_API_VERSION: ${WA_API_VERSION:-v27.0}
+      WA_GRAPH_BASE_URL: ${WA_GRAPH_BASE_URL:-https://graph.facebook.com}
+      WA_TOKEN_ENC_KEY: ${WA_TOKEN_ENC_KEY}
+      WA_OUTBOUND_RATE_MAX: ${WA_OUTBOUND_RATE_MAX:-20}
+      WA_OUTBOUND_RATE_DURATION_MS: ${WA_OUTBOUND_RATE_DURATION_MS:-1000}
+      BOT_HUMAN_TAKEOVER_HOURS: ${BOT_HUMAN_TAKEOVER_HOURS:-2}
+      BOT_IDLE_RESET_HOURS: ${BOT_IDLE_RESET_HOURS:-2}
+      BOT_SPAM_MAX_PER_MIN: ${BOT_SPAM_MAX_PER_MIN:-20}
+      BOT_SPAM_BLOCK_MINUTES: ${BOT_SPAM_BLOCK_MINUTES:-10}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      MAIL_FROM: ${MAIL_FROM}
+      WEBHOOK_PAYLOAD_RETENTION_DAYS: ${WEBHOOK_PAYLOAD_RETENTION_DAYS:-30}
+      REFRESH_TOKEN_RETENTION_DAYS: ${REFRESH_TOKEN_RETENTION_DAYS:-7}
+      PUSH_SUBSCRIPTION_MAX_FAILURES: ${PUSH_SUBSCRIPTION_MAX_FAILURES:-5}
+      EVENT_RECORD_RETENTION_DAYS: ${EVENT_RECORD_RETENTION_DAYS:-90}
+      IDLE_BOT_SESSION_DAYS: ${IDLE_BOT_SESSION_DAYS:-30}
+      PAYMENT_PROOF_RETENTION_DAYS: ${PAYMENT_PROOF_RETENTION_DAYS:-180}
+      CLEANUP_BATCH_SIZE: ${CLEANUP_BATCH_SIZE:-500}
+      CLEANUP_CRON: ${CLEANUP_CRON:-0 3 * * *}
+      CLEANUP_DRY_RUN: ${CLEANUP_DRY_RUN:-false}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_TRACES_SAMPLE_RATE: ${SENTRY_TRACES_SAMPLE_RATE:-0.05}
+    volumes:
+      - payment_proofs:/app/apps/api/storage/payment-proofs
+    healthcheck:
+      test: ["CMD", "node", "-e", "const fs=require('fs');const c=fs.readFileSync('/proc/1/cmdline','utf8');process.exit(c.includes('dist/worker.js')?0:1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *default-logging
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+        NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        API_URL: ${API_URL:-http://api:4000}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      API_URL: ${API_URL:-http://api:4000}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
+      NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    logging: *default-logging
+
+  caddy:
+    image: caddy:2.9.1-alpine
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 80 && nc -z 127.0.0.1 443"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 128M
+    logging: *default-logging
+
+  # One-off maintenance container for `prisma migrate deploy`, seed, `hotel:create`, etc.
+  migrator:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: migrator
+    profiles: ["tools"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_MIGRATE_URL}
+      DATABASE_MIGRATE_URL: ${DATABASE_MIGRATE_URL}
+      REDIS_URL: ${REDIS_URL}
+      CORS_ORIGIN: ${CORS_ORIGIN}
+      APP_BASE_URL: ${APP_BASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      WA_APP_SECRET: ${WA_APP_SECRET}
+      WA_VERIFY_TOKEN: ${WA_VERIFY_TOKEN}
+      WA_TOKEN_ENC_KEY: ${WA_TOKEN_ENC_KEY}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: ${VAPID_SUBJECT}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      MAIL_FROM: ${MAIL_FROM}
+    logging: *default-logging
+
+volumes:
+  postgres_data:
+  redis_data:
+  payment_proofs:
+  caddy_data:
+  caddy_config:

@@ -1,0 +1,37 @@
+# Git & OS
+.git
+.gitignore
+.DS_Store
+Thumbs.db
+.vscode
+.idea
+
+# Dependencies & build artifacts
+node_modules
+**/node_modules
+.next
+**/.next
+out
+dist
+**/dist
+build
+coverage
+.turbo
+.cache
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Secrets & local runtime files
+.env
+.env.*
+**/.env
+**/.env.*
+backups
+*.dump
+*.dump.gz
+*.log
+apps/api/storage
+
+# Docs, tests & non-runtime directories
+docs
+load-tests

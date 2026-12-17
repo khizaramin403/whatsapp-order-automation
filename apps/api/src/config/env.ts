@@ -35,7 +35,10 @@ const envSchema = z
     JWT_EXPIRES_IN: z.string().default("15m"),
     REFRESH_TOKEN_DAYS: z.coerce.number().int().min(7).max(30).default(14),
     REFRESH_TOKEN_COOKIE_NAME: z.string().default("refreshToken"),
-    COOKIE_DOMAIN: z.string().optional(),
+    COOKIE_DOMAIN: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.string().min(1).optional()
+    ),
 
     // WhatsApp Cloud API
     WA_APP_SECRET: z.string().min(1).default("dev_wa_app_secret_change_me"),
