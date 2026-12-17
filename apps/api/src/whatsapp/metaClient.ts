@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
 import { META_ERROR_CODES, WHATSAPP_LIMITS } from "./constants";
@@ -24,6 +25,7 @@ export interface MetaWhatsappClientOptions {
   graphBaseUrl?: string;
   apiVersion?: string;
   fetchFn?: FetchLike;
+  smokeTest?: boolean;
 }
 
 interface MetaGraphErrorBody {
@@ -326,11 +328,13 @@ export class MetaWhatsappClient implements IWhatsappClient {
   private readonly graphBaseUrl: string;
   private readonly apiVersion: string;
   private readonly fetchFn: FetchLike;
+  private readonly smokeTest: boolean;
 
   constructor(options: MetaWhatsappClientOptions = {}) {
     this.graphBaseUrl = (options.graphBaseUrl ?? env.WA_GRAPH_BASE_URL).replace(/\/+$/, "");
     this.apiVersion = options.apiVersion ?? env.WA_API_VERSION;
     this.fetchFn = options.fetchFn ?? fetch;
+    this.smokeTest = options.smokeTest ?? env.SMOKE_TEST;
   }
 
   private messagesUrl(phoneNumberId: string): string {
@@ -399,6 +403,17 @@ export class MetaWhatsappClient implements IWhatsappClient {
   ): Promise<string> {
     assertNonEmpty(phoneNumberId, "phoneNumberId");
     assertNonEmpty(accessToken, "accessToken");
+
+    if (
+      this.smokeTest ||
+      (typeof payload.to === "string" && payload.to.startsWith("000555"))
+    ) {
+      logger.info(
+        { phoneNumberId, type: payload.type, smokeTest: this.smokeTest },
+        "Skipping outgoing WhatsApp Meta API call (SMOKE_TEST or reserved fake phone)"
+      );
+      return `wamid.smoke.${crypto.randomUUID()}`;
+    }
 
     let res: Response;
     try {
@@ -498,6 +513,11 @@ export class MetaWhatsappClient implements IWhatsappClient {
     const phoneNumberId = assertNonEmpty(input.phoneNumberId, "phoneNumberId");
     const accessToken = assertNonEmpty(input.accessToken, "accessToken");
     const waMessageId = assertNonEmpty(input.waMessageId, "waMessageId");
+
+    if (this.smokeTest) {
+      logger.info({ phoneNumberId }, "Skipping WhatsApp markAsRead Meta API call (SMOKE_TEST)");
+      return { success: true };
+    }
 
     let res: Response;
     try {

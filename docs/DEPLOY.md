@@ -345,6 +345,29 @@ bash scripts/rollback.sh
 > [!WARNING]
 > If a failed release ran a backward-incompatible database migration, `scripts/rollback.sh` restores the previous application containers only—verify schema compatibility with `prisma migrate status` or restore the latest backup if needed.
 
+### 4.3 After every deploy (Automatic Smoke Test)
+
+Run the non-destructive post-deploy smoke test ([smoke.ts](file:///d:/whatsapp-order-automation/apps/api/src/scripts/smoke.ts)) after every deployment. It verifies HTTPS/HSTS/security headers, `/health`, `/ready`, HTTP-to-HTTPS redirect, `/login`, `/privacy`, `/terms`, demo/test owner login, tenant order isolation, unauthenticated & wrong-hotel rejection, SSE `: heartbeat`, WhatsApp webhook GET/POST verification & signed fake message handling (`+000555xxxx` / `SMOKE_TEST`), throwaway-account `429` rate limiting, and absence of stack traces—and **refuses** to run on any hotel that is not a demo or test hotel.
+
+1. Set the smoke credentials in your local shell or in **GitHub Repository -> Settings -> Secrets and variables -> Actions**:
+   - `SMOKE_OWNER_EMAIL` (demo/test hotel owner email, e.g. `owner@demo-restaurant.local`)
+   - `SMOKE_OWNER_PASSWORD` (owner password—never committed to Git)
+   - `SMOKE_WA_APP_SECRET` (must match `WA_APP_SECRET` on the server)
+   - `SMOKE_WA_VERIFY_TOKEN` (must match `WA_VERIFY_TOKEN` on the server)
+   - `SMOKE_WA_PHONE_NUMBER_ID` (dedicated demo/test hotel `phone_number_id`)
+   - Optional: `SMOKE_ALLOWED_HOTEL_SLUGS` (defaults to `demo-restaurant,smoke-test`)
+2. Run from your computer against production:
+   ```bash
+   # Verify the live production URL after deploy (exits non-zero if any check prints FAIL)
+   pnpm smoke --url https://app.yourdomain.com
+   ```
+3. Or run via GitHub Actions: open **Actions -> Post-Deploy Smoke Test -> Run workflow**, enter `https://app.yourdomain.com`, and confirm every line prints `PASS`.
+4. For local `docker-compose.prod.yml` testing (with `SMOKE_TEST=true` in your local test `.env.production`):
+   ```bash
+   # Verify local production compose behind Caddy (https://localhost)
+   pnpm smoke --local
+   ```
+
 ---
 
 ## Part 5: Daily Backups, Encrypted Off-Site Storage, and Restore Tests

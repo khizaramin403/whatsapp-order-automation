@@ -1,0 +1,44 @@
+name: Post-Deploy Smoke Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Production HTTPS URL (e.g. https://app.example.com)"
+        required: true
+        type: string
+
+jobs:
+  smoke:
+    name: Run Smoke Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.18.0
+
+      - name: Setup Node.js LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run smoke test against production URL
+        env:
+          SMOKE_OWNER_EMAIL: ${{ secrets.SMOKE_OWNER_EMAIL }}
+          SMOKE_OWNER_PASSWORD: ${{ secrets.SMOKE_OWNER_PASSWORD }}
+          SMOKE_WA_APP_SECRET: ${{ secrets.SMOKE_WA_APP_SECRET }}
+          SMOKE_WA_VERIFY_TOKEN: ${{ secrets.SMOKE_WA_VERIFY_TOKEN }}
+          SMOKE_WA_PHONE_NUMBER_ID: ${{ secrets.SMOKE_WA_PHONE_NUMBER_ID }}
+          SMOKE_FAKE_PHONE: "+0005550199"
+          SMOKE_ALLOWED_HOTEL_SLUGS: ${{ secrets.SMOKE_ALLOWED_HOTEL_SLUGS || 'demo-restaurant,smoke-test' }}
+        run: pnpm smoke --url "${{ inputs.target_url }}"

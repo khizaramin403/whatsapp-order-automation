@@ -15,7 +15,8 @@
     "load:webhook": "apps\\api\\node_modules\\.bin\\tsx load-tests/webhook-load.ts",
     "load:dashboard": "apps\\api\\node_modules\\.bin\\tsx load-tests/dashboard-load.ts",
     "db:up": "docker compose up -d",
-    "db:down": "docker compose down"
+    "db:down": "docker compose down",
+    "smoke": "pnpm --filter @app/api exec tsx src/scripts/smoke.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

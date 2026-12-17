@@ -116,6 +116,12 @@ const envSchema = z
       z.string().url("SENTRY_DSN must be a valid URL").optional()
     ),
     SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0.05),
+
+    // Post-deploy smoke test mode (disables outgoing WhatsApp Meta API calls)
+    SMOKE_TEST: z.preprocess(
+      (val) => val === true || val === "true" || val === "1",
+      z.boolean().default(false)
+    ),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV === "production") {
