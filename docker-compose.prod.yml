@@ -208,6 +208,10 @@ services:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
       NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY}
       NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@example.com}
+      ALLOW_SEARCH_INDEXING: ${ALLOW_SEARCH_INDEXING:-false}
+      PAYMENT_PROOF_RETENTION_DAYS: ${PAYMENT_PROOF_RETENTION_DAYS:-180}
+      EVENT_RECORD_RETENTION_DAYS: ${EVENT_RECORD_RETENTION_DAYS:-90}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 15s

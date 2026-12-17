@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,6 +30,7 @@ import { Alert, AlertTitle } from "@/components/ui/alert";
 
 export default function LoginPage() {
   const t = useTranslations("login");
+  const tLegal = useTranslations("legal");
   const tErrors = useTranslations("errors");
   const currentLocale = useLocale();
   const router = useRouter();
@@ -325,6 +327,31 @@ export default function LoginPage() {
           <p className="text-xs text-[#5F6C79] text-center mt-6">
             {t("needAccess")}
           </p>
+
+          {/* Small footer link row (login page only) */}
+          <nav
+            aria-label="Legal links"
+            className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs text-[#5F6C79]"
+          >
+            <Link
+              href="/privacy"
+              className="hover:text-[#7D6228] hover:underline underline-offset-4"
+            >
+              {tLegal("nav.privacy")}
+            </Link>
+            <Link
+              href="/terms"
+              className="hover:text-[#7D6228] hover:underline underline-offset-4"
+            >
+              {tLegal("nav.terms")}
+            </Link>
+            <Link
+              href="/data-deletion"
+              className="hover:text-[#7D6228] hover:underline underline-offset-4"
+            >
+              {tLegal("nav.dataDeletion")}
+            </Link>
+          </nav>
         </div>
       </div>
     </div>

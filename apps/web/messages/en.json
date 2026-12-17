@@ -665,5 +665,116 @@
       "sameAsCurrent": "New password must be different from your current password.",
       "incorrectCurrent": "Current password is incorrect."
     }
+  },
+  "legal": {
+    "lastUpdated": "Last updated: {date}",
+    "backToLogin": "Back to sign in",
+    "nav": {
+      "privacy": "Privacy",
+      "terms": "Terms",
+      "dataDeletion": "Data deletion"
+    },
+    "privacy": {
+      "metaTitle": "Privacy Policy - {brand}",
+      "metaDescription": "How {brand} processes WhatsApp food order data on behalf of hotels and restaurants.",
+      "title": "Privacy Policy",
+      "intro": "This page explains in plain language how {brand} processes personal information when you place a food order with a hotel or restaurant using our WhatsApp ordering service, or when hotel staff use the operations dashboard.",
+      "sections": {
+        "role": {
+          "title": "1. Who owns your order data",
+          "body": "Each hotel or restaurant using {brand} owns its customer and order records. {brand} acts as a service provider that processes your messages and order details strictly on behalf of the hotel you contacted."
+        },
+        "collected": {
+          "title": "2. Information we collect and store",
+          "items": {
+            "customer": "Your name and WhatsApp phone number so the hotel can identify and confirm your order.",
+            "order": "Your selected menu items, quantities, order type (delivery or dine-in), totals, and order status history.",
+            "address": "Your delivery address (or shared location pin) when you place a delivery order.",
+            "payment": "Your payment method (cash on delivery or online transfer) and any payment screenshot you upload when paying online.",
+            "staff": "For hotel staff using this dashboard: staff name, email address, role, encrypted password, and browser notification preferences."
+          }
+        },
+        "retention": {
+          "title": "3. Payment screenshots and how long data is kept",
+          "body": "Payment screenshots are stored in private server storage that is not open to the public and are automatically deleted after {proofDays} days (while keeping a non-image audit status). Raw WhatsApp message text is cleared after {messageDays} days and webhook payloads after 30 days. Completed order totals and basic records may be kept longer by the hotel for bookkeeping and tax purposes."
+        },
+        "sharing": {
+          "title": "4. No data selling and limited sharing",
+          "body": "We never sell your personal information. Your order details are shared only with the hotel receiving your order and with the infrastructure providers strictly needed to deliver the service: WhatsApp (Meta) for sending and receiving messages, server and database hosting, and email delivery for hotel order alerts."
+        },
+        "security": {
+          "title": "5. How we protect your data",
+          "body": "Connections between your browser and our servers use HTTPS encryption. WhatsApp access tokens and staff passwords are stored encrypted, each hotel's data is isolated from other hotels in both application logic and database Row Level Security, staff access is limited by role, and payment screenshots are accessible only to authorized hotel managers through expiring authenticated requests."
+        },
+        "deletion": {
+          "title": "6. Your deletion rights and contact",
+          "body": "To ask for your personal data to be updated or deleted, contact the hotel you ordered from directly or email us at {supportEmail}. For full step-by-step instructions, see our Data Deletion page."
+        }
+      }
+    },
+    "terms": {
+      "metaTitle": "Terms of Service - {brand}",
+      "metaDescription": "Plain-language terms for using {brand} WhatsApp ordering and hotel dashboard.",
+      "title": "Terms of Service",
+      "intro": "These terms explain how {brand} is provided to participating hotels, restaurants, and their customers.",
+      "sections": {
+        "service": {
+          "title": "1. What this service does",
+          "body": "{brand} provides software that helps hotels and restaurants receive WhatsApp food orders, organize kitchen and delivery workflows, and send order status updates back to customers on WhatsApp."
+        },
+        "hotelResponsibility": {
+          "title": "2. Hotel and restaurant responsibility",
+          "body": "Each hotel or restaurant is independently responsible for its menu items, prices, food preparation, delivery times, customer support, and confirming real payment receipt in its own bank or mobile wallet app before accepting or fulfilling online-payment orders. Any payment screenshot uploaded by a customer is only a visual hint, not guaranteed proof of payment."
+        },
+        "customerUse": {
+          "title": "3. Customer orders via WhatsApp",
+          "body": "By messaging a participating hotel's WhatsApp number to place an order, you agree to provide accurate delivery details and understand that order acceptance, cancellation, and refunds are handled by that hotel. Status updates on WhatsApp are subject to Meta's 24-hour customer service messaging window."
+        },
+        "staffAccounts": {
+          "title": "4. Dashboard staff accounts",
+          "body": "Hotel owners and staff must keep their dashboard login credentials confidential, replace temporary passwords promptly, and access only data needed for their assigned role."
+        },
+        "availability": {
+          "title": "5. Service availability",
+          "body": "We aim to keep the system reliable, but temporary interruptions may occur during maintenance or due to third-party networks (including internet connectivity, hosting, email, or WhatsApp Cloud API availability)."
+        },
+        "contact": {
+          "title": "6. Contact",
+          "body": "If you have questions about these terms or need support, email {supportEmail}."
+        }
+      }
+    },
+    "dataDeletion": {
+      "metaTitle": "Data Deletion Instructions - {brand}",
+      "metaDescription": "How customers and staff can request deletion of personal data from {brand}.",
+      "title": "Data Deletion Instructions",
+      "intro": "You can ask to have your personal data removed from {brand} at any time. Because each hotel owns its own order records, please include the hotel name in your request.",
+      "sections": {
+        "howTo": {
+          "title": "1. How to request deletion",
+          "items": {
+            "step1": "Contact the hotel or restaurant you ordered from directly, or send an email to {supportEmail}.",
+            "step2": "Include the subject line \"Data Deletion Request\", the WhatsApp phone number used for ordering, and the name of the hotel or restaurant.",
+            "step3": "We will verify your request with the hotel and confirm once deletion is completed."
+          }
+        },
+        "whatIsDeleted": {
+          "title": "2. What gets deleted or removed",
+          "items": {
+            "profile": "Your customer name, saved phone number, and saved delivery address in the bot profile.",
+            "messages": "Stored WhatsApp conversation state and message text.",
+            "proofs": "Any remaining payment screenshot files (which are already deleted automatically after {proofDays} days)."
+          }
+        },
+        "exceptions": {
+          "title": "3. What may be retained",
+          "body": "Basic non-personal order totals or invoices that a hotel is required to keep for tax, accounting, or dispute records may be retained in anonymized form without your personal contact details. Note that messages already delivered inside your own WhatsApp app remain on your phone and under Meta's WhatsApp privacy policy."
+        },
+        "contact": {
+          "title": "4. Contact email",
+          "body": "Send deletion questions or requests to {supportEmail}."
+        }
+      }
+    }
   }
 }

@@ -665,5 +665,116 @@
       "sameAsCurrent": "Naya password maujooda password se mukhtalif hona chahiye.",
       "incorrectCurrent": "Maujooda password ghalat hai."
     }
+  },
+  "legal": {
+    "lastUpdated": "Aakhri update: {date}",
+    "backToLogin": "Sign in par wapas jayein",
+    "nav": {
+      "privacy": "Privacy",
+      "terms": "Sharaait",
+      "dataDeletion": "Data deletion"
+    },
+    "privacy": {
+      "metaTitle": "Privacy Policy - {brand}",
+      "metaDescription": "{brand} hotels aur restaurants ki taraf se WhatsApp khana orders ka data kaise process karta hai.",
+      "title": "Privacy Policy",
+      "intro": "Yeh safha seedhay alfaz mein batata hai ke jab aap hamari WhatsApp ordering service ke zariye kisi hotel ya restaurant ko khana order karte hain, ya jab hotel ka staff dashboard istemal karta hai, to {brand} zaati maloomat kaise process karta hai.",
+      "sections": {
+        "role": {
+          "title": "1. Aap ke order data ka malik kaun hai",
+          "body": "{brand} istemal karne wala har hotel ya restaurant apne gahakon aur orders ke records ka malik hota hai. {brand} ek technical service provider ke taur par sirf us hotel ki taraf se aap ke paighamaat aur order ki tafseelat process karta hai jis se aap ne rabta kiya."
+        },
+        "collected": {
+          "title": "2. Hum kaun si maloomat jama aur mehfooz karte hain",
+          "items": {
+            "customer": "Aap ka naam aur WhatsApp phone number taake hotel aap ka order pehchan sake aur tasdeeq kar sake.",
+            "order": "Aap ke chune hue menu items, tadad, order ki qisam (delivery ya dine-in), kul raqam, aur order status ki tarikh.",
+            "address": "Delivery order ke waqt aap ka delivery pata (ya share ki gayi location pin).",
+            "payment": "Aap ka payment tareeqa (cash on delivery ya online transfer) aur online payment par bheji gayi payment screenshot.",
+            "staff": "Dashboard istemal karne wale hotel staff ke liye: staff ka naam, email, role, encrypted password, aur browser notification settings."
+          }
+        },
+        "retention": {
+          "title": "3. Payment screenshots aur data rakhne ki muddat",
+          "body": "Payment screenshots aisi private storage mein rakhi jati hain jo aam awam ke liye khuli nahi hoti aur {proofDays} din baad khud-ba-khud delete kar di jati hain (jabke baghair tasweer ke audit status mehfooz rehta hai). WhatsApp ke asal message alfaz {messageDays} din baad aur webhook payloads 30 din baad saaf kar diye jate hain. Mukammal orders ki raqam aur buniyadi hisab-kitab hotel apne accounts aur tax zarooriyat ke liye zyada arsay tak rakh sakta hai."
+        },
+        "sharing": {
+          "title": "4. Data farokht nahi hota aur mehdood sharing",
+          "body": "Hum aap ka zaati data kabhi farokht nahi karte. Aap ke order ki tafseelat sirf order lene wale hotel aur service chalane ke liye zaroori infrastructure providers ke sath share ki jati hain: paighamaat ke liye WhatsApp (Meta), server aur database hosting, aur hotel alerts ke liye email service."
+        },
+        "security": {
+          "title": "5. Hum aap ka data kaise mehfooz rakhte hain",
+          "body": "Aap ke browser aur hamare servers ke darmiyan rabta HTTPS encryption se mehfooz hota hai. WhatsApp access tokens aur staff passwords encrypted halat mein rakhe jate hain, har hotel ka data application aur database Row Level Security ke zariye doosre hotels se alag rakha jata hai, staff ko sirf un ke role ke mutabiq ijazat milti hai, aur payment screenshots sirf majaz managers ke liye mehdood muddat ke authenticated links ke zariye khulti hain."
+        },
+        "deletion": {
+          "title": "6. Data delete karwane ke haqooq aur rabta",
+          "body": "Apna zaati data tabdeel ya delete karwane ke liye barah-e-rast us hotel se rabta karein jahan aap ne order kiya tha, ya hamein {supportEmail} par email bhejein. Mukammal tariqay ke liye hamara Data Deletion safha dekhein."
+        }
+      }
+    },
+    "terms": {
+      "metaTitle": "Terms of Service - {brand}",
+      "metaDescription": "{brand} WhatsApp ordering aur hotel dashboard ke istemal ki buniyadi sharaait.",
+      "title": "Terms of Service",
+      "intro": "Yeh sharaait batati hain ke {brand} hissa lene wale hotels, restaurants aur un ke gahakon ko kis tarah faraham kiya jata hai.",
+      "sections": {
+        "service": {
+          "title": "1. Yeh service kya karti hai",
+          "body": "{brand} ek software faraham karta hai jo hotels aur restaurants ko WhatsApp par khane ke orders lene, kitchen aur delivery ka kaam munazzam karne, aur gahakon ko WhatsApp par order status bhejne mein madad deta hai."
+        },
+        "hotelResponsibility": {
+          "title": "2. Hotel aur restaurant ki zimmedari",
+          "body": "Har hotel ya restaurant apne menu items, qeematon, khana tayyar karne, delivery ke waqt, gahak ki madad, aur online payment orders accept karne se pehle apne bank ya mobile wallet app mein asal raqam ki tasdeeq karne ka khud zimmedar hai. Gahak ki bheji hui payment screenshot sirf ek zahiri ishara hai, payment ki pakki zamanat nahi."
+        },
+        "customerUse": {
+          "title": "3. WhatsApp ke zariye gahakon ke orders",
+          "body": "Kisi hotel ke WhatsApp number par order ke liye message bhej kar aap sahih delivery maloomat dene par razamand hote hain aur samajhte hain ke order qubool karna, mansookh karna, aur wapsi (refund) usi hotel ki zimmedari hai. WhatsApp par status updates Meta ki 24-hour customer service messaging window ke mutabiq bheje jate hain."
+        },
+        "staffAccounts": {
+          "title": "4. Dashboard staff accounts",
+          "body": "Hotel malikan aur staff par lazim hai ke woh apni login maloomat mehfooz rakhein, aarzi passwords foran tabdeel karein, aur sirf apne kaam se mutalliq data istemal karein."
+        },
+        "availability": {
+          "title": "5. Service ki dastiyabi",
+          "body": "Hum nizam ko qabil-e-bharosa rakhne ki koshish karte hain, lekin maintenance ya teesray fariq ki services (jaise internet, hosting, email, ya WhatsApp Cloud API) ki wajah se aarzi rukawat aa sakti hai."
+        },
+        "contact": {
+          "title": "6. Rabta",
+          "body": "Agar aap ko in sharaait ke bare mein koi sawal ho ya madad chahiye ho to {supportEmail} par email karein."
+        }
+      }
+    },
+    "dataDeletion": {
+      "metaTitle": "Data Deletion ki Hidayat - {brand}",
+      "metaDescription": "Gahak aur staff {brand} se apna zaati data delete karne ki darkhwast kaise de sakte hain.",
+      "title": "Data Deletion ki Hidayat",
+      "intro": "Aap kisi bhi waqt {brand} se apna zaati data hatane ki darkhwast kar sakte hain. Chunkay har hotel apne orders ke records ka malik hota hai, is liye apni darkhwast mein hotel ka naam zaroor likhein.",
+      "sections": {
+        "howTo": {
+          "title": "1. Data deletion ki darkhwast kaise dein",
+          "items": {
+            "step1": "Jis hotel ya restaurant se aap ne order kiya tha us se barah-e-rast rabta karein, ya {supportEmail} par email bhejein.",
+            "step2": "Email ke subject mein \"Data Deletion Request\" likhein aur order wala WhatsApp phone number aur hotel ya restaurant ka naam shamil karein.",
+            "step3": "Hum hotel ke sath mil kar aap ki darkhwast ki tasdeeq karenge aur deletion mukammal hone par ittela denge."
+          }
+        },
+        "whatIsDeleted": {
+          "title": "2. Kya delete ya khatam kiya jata hai",
+          "items": {
+            "profile": "Bot profile mein mehfooz aap ka naam, phone number, aur delivery pata.",
+            "messages": "Mehfooz WhatsApp guftagu ki haalat aur message ke alfaz.",
+            "proofs": "Koi bhi baqi payment screenshot files (jo pehle hi {proofDays} din baad khud-ba-khud delete ho jati hain)."
+          }
+        },
+        "exceptions": {
+          "title": "3. Kya mehfooz rakha ja sakta hai",
+          "body": "Buniyadi ghair-zaati order raqam ya raseedein jo hotel ko tax, accounting, ya tanazat ke record ke liye rakhni zaroori hon, aap ki zaati rabta maloomat ke baghair mehfooz rakhi ja sakti hain. Note karein ke jo messages pehle hi aap ke apne WhatsApp app mein aa chuke hain woh aap ke phone par rehte hain aur Meta ki WhatsApp privacy policy ke tehat hote hain."
+        },
+        "contact": {
+          "title": "4. Rabta email",
+          "body": "Data deletion se mutalliq sawalat ya darkhwastein {supportEmail} par bhejein."
+        }
+      }
+    }
   }
 }
