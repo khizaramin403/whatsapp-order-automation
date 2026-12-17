@@ -10,6 +10,8 @@
     "whatsapp:connect": "tsx src/scripts/connectWhatsapp.ts",
     "whatsapp:simulate": "tsx src/scripts/simulateWhatsapp.ts",
     "hotel:create": "tsx src/scripts/createHotel.ts",
+    "demo:create": "tsx src/scripts/createDemo.ts",
+    "demo:reset-today": "tsx src/scripts/resetDemoToday.ts",
     "db:seed-load": "tsx src/scripts/seedLoad.ts",
     "db:explain": "tsx src/scripts/explainHotQueries.ts",
     "cleanup:run": "tsx src/scripts/runCleanup.ts",
